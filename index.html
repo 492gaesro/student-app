@@ -71,7 +71,7 @@ const SEM='2026-27 S1';
 const up=n=>Math.ceil(n-1e-6);
 const f1=n=>n==null?'–':up(n)+'%';
 // report card grades (course.set) replace the detailed entries they cover
-function data(c){let list=items(c.n);const vals={...c.vals},set=c.set||{};
+function data(c){let list=items(c.n,c.qw);const vals={...c.vals},set=c.set||{};
  [['sem1',['q1','q2','s1'],.5,'Semester 1'],['sem2',['q3','q4','s2'],.5,'Semester 2'],...['q1','q2','q3','q4'].map(q=>[q,[q],.2,q.toUpperCase()])].forEach(([k,ps,w,label])=>{
   if(set[k]==null)return;const i=list.findIndex(x=>ps.includes(x.period));if(i<0)return;
   list=list.filter(x=>!ps.includes(x.period));list.splice(i,0,{key:k+'.all',period:k,part:'all',w,label});vals[k+'.all']={s:set[k],m:100}});
@@ -172,9 +172,21 @@ let cid;
 const course_=()=>db.courses.find(c=>c.id===cid);
 const PERIODS=['q1','q2','s1','q3','q4','s2'];
 db.courses.forEach(c=>{c.n??={};for(const p of PERIODS){const k=p+'.qz';if(c.vals[k]){c.vals[k+'0']=c.vals[k];delete c.vals[k]}}});
+// quiz count and weights; returns a reader that gives {n,w} or an error message
+function quizForm(box,n,w){box.innerHTML=`<input type="number" inputmode="numeric" placeholder="How many quizzes?" aria-label="How many quizzes" value="${n||''}"><label class="row"><input type="checkbox" style="width:26px;min-height:26px" ${w?'':'checked'}>Every quiz weighs the same</label><div></div><p></p>`;
+ const [num,same]=box.querySelectorAll('input'),list=box.querySelector('div'),total=box.querySelector('p');
+ const sum=()=>{total.textContent=same.checked||!list.children.length?'':`Total ${[...list.querySelectorAll('input')].reduce((a,x)=>a+ +x.value,0)} of 30`};
+ const show=()=>{const k=+num.value;list.innerHTML=!same.checked&&k>=1&&k<=20?Array.from({length:k},(_,j)=>`<label class="row"><span style="flex:none">Quiz ${j+1}</span><input type="number" inputmode="decimal" placeholder="Out of 30" value="${w?.[j]??''}"></label>`).join(''):'';sum()};
+ num.oninput=same.onchange=show;list.oninput=sum;show();
+ return()=>{const k=+num.value;if(!(k>=1&&k<=20&&k%1===0))return'Enter 1 to 20 quizzes';if(same.checked)return{n:k,w:null};
+  const a=[...list.querySelectorAll('input')].map(x=>+x.value);if(a.some(x=>!(x>0))||Math.abs(a.reduce((x,y)=>x+y,0)-30)>.01)return'The quiz weights must add up to 30';return{n:k,w:a}}}
+function setQuiz(c,p,q){for(let j=q.n;j<20;j++)delete c.vals[p+'.qz'+j];c.n[p]=q.n;c.qw??={};q.w?c.qw[p]=q.w:delete c.qw[p]}
 function newCourse(then){const d=sheet(`<h3>New course</h3><input placeholder="Name"><input value="${SEM}" aria-label="Semester"><button>Next</button>`),[n,s]=d.querySelectorAll('input');
  d.querySelector('button').onclick=()=>{const name=n.value.trim(),sem=s.value.trim()||SEM;if(!name)return n.focus();
-  d.firstChild.innerHTML='<h3>How many quizzes per quarter?</h3><input type="number" inputmode="numeric" placeholder="4"><p class="err"></p><button>Add course</button><button class="q">I have report card grades</button>';
+  d.firstChild.innerHTML='<h3>Quizzes per quarter</h3><div></div><p class="err"></p><button>Add course</button><button class="q">I have report card grades</button>';
+  d.firstChild.style.cssText='max-height:90vh;overflow:auto';const read=quizForm(d.firstChild.querySelector('div'),'',null);
+  d.querySelector('button:not(.q)').onclick=()=>{const q=read();if(typeof q==='string')return d.querySelector('.err').textContent=q;
+   cid=id();const c={id:cid,name,sem,vals:{},n:{},qw:{}};['q1','q2','q3','q4'].forEach(p=>setQuiz(c,p,q));db.courses.push(c);save();d.remove();go(then)};
   d.querySelector('button.q').onclick=()=>{cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{}});save();d.remove();go(then);if(then===edit)report()};
   d.querySelector('button').onclick=()=>{const q=+d.querySelector('input').value;if(!(q>=1&&q<=20&&q%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
    cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{q1:q,q2:q,q3:q,q4:q}});save();d.remove();go(then)}}}
@@ -200,19 +212,19 @@ function entry(title,v,next,skipText,save_){h(title,`<div class="frac"><input ty
 const step=(c,i,skip='Not done yet')=>next=>entry(i.label,c.vals[i.key]||{},next,skip,v=>{v?c.vals[i.key]=v:delete c.vals[i.key];save()});
 
 // All entries for one quarter; tap one to change it.
-const overview=(c,p)=>function page(){const l=items(c.n).filter(i=>i.period===p);
+const overview=(c,p)=>function page(){const l=items(c.n,c.qw).filter(i=>i.period===p);
  h(`${esc(c.name)} ${p.toUpperCase()}`,'<p>Tap one to change it.</p>');
  l.forEach(i=>{const v=c.vals[i.key],b=btn('',()=>wizard([step(c,i,i.part==='bh'?'Use full marks':'Not done yet')],()=>{draw();toast('Saved')}),'q row');
   b.style.justifyContent='space-between';b.innerHTML=`<span>${i.label}</span><span>${filled(v)?`${v.s} / ${v.m}`:i.part==='bh'?'Full marks':'Not done'}</span>`});
- if(p[0]==='q')btn('Change number of quizzes',()=>{const d=sheet(`<h3>How many quizzes?</h3><input type="number" inputmode="numeric" value="${c.n[p]||1}"><p class="err"></p><button>Save</button>`);
-  d.querySelector('button').onclick=()=>{const n=+d.querySelector('input').value;if(!(n>=1&&n<=20&&n%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
-   for(let j=n;j<20;j++)delete c.vals[p+'.qz'+j];c.n[p]=n;save();d.remove();draw()}},'amber')};
-function fill(c,p){if(items(c.n).some(i=>i.period===p&&filled(c.vals[i.key])))return go(overview(c,p));
- if(p[0]==='s')return wizard([step(c,items(c.n).find(i=>i.key===p))],()=>{draw();toast('Saved')});
- const list=()=>items(c.n).filter(i=>i.period===p),base=list(),get=k=>base.find(i=>i.part===k);
- const howMany=(next,steps,k)=>{h(`${p.toUpperCase()} quizzes`,`<p>How many quizzes?</p><input type="number" inputmode="numeric" value="${c.n[p]||''}"><p class="err"></p>`);
-  btn('Next',()=>{const n=+$('input').value;if(!(n>=1&&n<=20&&n%1===0))return err('Enter 1 to 20');
-   for(let j=n;j<20;j++)delete c.vals[p+'.qz'+j];c.n[p]=n;save();
+ if(p[0]==='q')btn('Change quizzes',()=>{const d=sheet('<h3>Quizzes</h3><div></div><p class="err"></p><button>Save</button>');d.firstChild.style.cssText='max-height:90vh;overflow:auto';
+  const read=quizForm(d.firstChild.querySelector('div'),c.n[p]||1,c.qw?.[p]);
+  d.querySelector('button').onclick=()=>{const q=read();if(typeof q==='string')return d.querySelector('.err').textContent=q;setQuiz(c,p,q);save();d.remove();draw()}},'amber')};
+function fill(c,p){if(items(c.n,c.qw).some(i=>i.period===p&&filled(c.vals[i.key])))return go(overview(c,p));
+ if(p[0]==='s')return wizard([step(c,items(c.n,c.qw).find(i=>i.key===p))],()=>{draw();toast('Saved')});
+ const list=()=>items(c.n,c.qw).filter(i=>i.period===p),base=list(),get=k=>base.find(i=>i.part===k);
+ const howMany=(next,steps,k)=>{h(`${p.toUpperCase()} quizzes`,'<div></div><p class="err"></p>');
+  const read=quizForm(m.querySelector('div'),c.n[p],c.qw?.[p]);
+  btn('Next',()=>{const q=read();if(typeof q==='string')return err(q);setQuiz(c,p,q);save();
    steps.length=k+1;steps.push(...list().filter(i=>i.part==='qz').map(i=>step(c,i)),step(c,get('ex')),step(c,get('bh'),'Use full marks'));next()})};
  wizard([step(c,get('hw')),step(c,get('cw')),howMany],()=>{draw();toast('Saved')})}
 
@@ -220,7 +232,7 @@ function edit(){const c=course_(),d=data(c),r=course(d.vals,d.list);
  h(esc(c.name),`<div class="card">Current<div class="big">${two(r.current)}</div>If aced: ${two(r.aced)}</div>`);
  btn('Enter report card grades',report,'amber');m.insertAdjacentHTML('beforeend','<div class="grid"></div>');
  PERIODS.forEach(p=>{const sem=p==='q1'||p==='q2'||p==='s1'?'sem1':'sem2',set=c.set||{},over=set[sem]??set[p];
-  const l=items(c.n).filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
+  const l=items(c.n,c.qw).filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
   const b=btn('',()=>over!=null?report():fill(c,p),over!=null||done?'q on':'q');
   b.innerHTML=`${p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase()}<small>${set[sem]!=null?`In S${sem[3]}: ${up(set[sem])}%`:over!=null?up(over)+'%':done?done+' of '+l.length+' in':'Add'}</small>`;$('.grid').append(b)});
  m.insertAdjacentHTML('beforeend',`<details class="card"><summary>Specifics</summary><table>${d.list.filter(i=>filled(d.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${d.vals[i.key].s}/${d.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`);
@@ -228,13 +240,13 @@ function edit(){const c=course_(),d=data(c),r=course(d.vals,d.list);
 
 let T;
 function planner(){h('What are you asking for?','<p>Pick a course.</p>');pickCourse(pickItems)}
-function pickItems(){const c=course_(),all=items(c.n);T={keys:[]};
+function pickItems(){const c=course_(),all=items(c.n,c.qw);T={keys:[]};
  h('What do you need?','<p>Tap everything you want a score for.</p>');
  PERIODS.forEach(p=>{m.insertAdjacentHTML('beforeend',`<h3>${p.toUpperCase()}</h3><div class="grid"></div>`);const g=m.lastChild;
   all.filter(i=>i.period===p&&i.part!=='bh'&&!(c.set&&(c.set[p]!=null||c.set[p==='q1'||p==='q2'||p==='s1'?'sem1':'sem2']!=null))).forEach(i=>{const b=btn(i.label,()=>{const on=b.classList.toggle('on');T.keys=on?[...T.keys,i.key]:T.keys.filter(k=>k!==i.key)},'q');b.style.minHeight='56px';g.append(b)})});
  m.insertAdjacentHTML('beforeend','<p class="err"></p>');
  btn('Continue',()=>T.keys.length?go(pickTarget):err('Pick at least one'))}
-function pickTarget(){const c=course_(),ps=[...new Set(items(c.n).filter(i=>T.keys.includes(i.key)).map(i=>i.period))],one=ps.length===1&&ps[0][0]==='q';
+function pickTarget(){const c=course_(),ps=[...new Set(items(c.n,c.qw).filter(i=>T.keys.includes(i.key)).map(i=>i.period))],one=ps.length===1&&ps[0][0]==='q';
  h('Your target',`${one?`<select id="sc"><option value="${ps[0]}">For my ${ps[0].toUpperCase()} grade</option><option value="">For my whole year grade</option></select>`:''}<div class="grid"></div>`);
  SCALE.filter(s=>s[0]).forEach(([min,letter])=>{const b=btn(`${letter}  ${min}%`,()=>{T.target=min;T.scope=one?$('#sc').value:'';details()},'q');b.style.minHeight='56px';$('.grid').append(b)})}
 function details(){const c=course_(),d=data(c),list=d.list.filter(i=>!T.scope||i.period===T.scope);

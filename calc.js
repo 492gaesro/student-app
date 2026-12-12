@@ -2,13 +2,15 @@
 const SCALE=[[97,'A+',4],[93,'A',4],[90,'A-',3.7],[87,'B+',3.3],[83,'B',3],[80,'B-',2.7],[77,'C+',2.3],[73,'C',2],[70,'C-',1.7],[67,'D+',1.3],[63,'D',1],[60,'D-',.7],[0,'F',0]];
 const PARTS=[['hw','HW',.15],['cw','CW',.15],['qz','Quizzes',.3],['ex','Exam',.3],['bh','Behavior',.1]];
 // n: number of quizzes per quarter, e.g. {q1:3}. Quizzes share the 30% equally.
-function items(n={}){const out=[];
+function items(n={},qw={}){const out=[];
   [['q1',.2],['q2',.2],['s1',.1],['q3',.2],['q4',.2],['s2',.1]].forEach(([p,w])=>{
     const P=p.toUpperCase();
     if(p[0]==='s') return out.push({key:p,period:p,part:'sem',label:P+' exam',w});
     PARTS.forEach(([k,name,part])=>{
       const count=k==='qz'?(n[p]||1):1;
-      for(let j=0;j<count;j++) out.push({key:p+'.'+k+(k==='qz'?j:''),period:p,part:k,w:w*part/count,
+      // qw: points out of 30 for each quiz when they are not equal, e.g. {q1:[20,10]}
+      const pts=k==='qz'&&qw[p]?.length===count?qw[p]:null;
+      for(let j=0;j<count;j++) out.push({key:p+'.'+k+(k==='qz'?j:''),period:p,part:k,w:w*part*(pts?pts[j]/30:1/count),
         label:P+' '+(k==='qz'?'Quiz '+(j+1):k==='ex'&&(p==='q2'||p==='q4')?'Project':name)});
     });
   });
@@ -30,7 +32,8 @@ function course(vals,list=ITEMS){
     aced+=(r??1)*i.w;
     const c=r??(i.part==='bh'&&started.has(i.period)?1:null);
     if(c!==null){// entered quizzes stand in for the whole 30% of their quarter
-      const w=i.part==='qz'?i.w*list.filter(x=>x.period===i.period&&x.part==='qz').length/list.filter(x=>x.period===i.period&&x.part==='qz'&&has(x)).length:i.w;
+      const sum=f=>list.filter(x=>x.period===i.period&&x.part==='qz'&&f(x)).reduce((a,x)=>a+x.w,0);
+      const w=i.part==='qz'?i.w*sum(()=>true)/sum(has):i.w;
       cur+=c*w;curW+=w}
   });
   const W=list.reduce((a,i)=>a+i.w,0);
