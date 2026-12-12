@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-title" content="Student">
 <title>Student</title>
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17734a">
 <style>
 :root{color-scheme:light dark;--bg:#f2f4ef;--card:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--a:#17734a;--on:#fff;--hi:#f2a93b}
 @media(prefers-color-scheme:dark){:root{--bg:#101311;--card:#1b201d;--ink:#edf2ee;--mute:#9aa79e;--line:#2d352f;--a:#4ccb8b;--on:#08130d}}
@@ -18,6 +20,7 @@ main{animation:in .28s ease-out}
 @keyframes up{from{transform:translateY(100%)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 h1{font-size:30px;margin:8px 0 16px}h3{color:var(--mute)}
+textarea{min-height:55vh;width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;line-height:1.5}
 input,select,button{font:inherit;color:inherit;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:0 14px;width:100%;margin:5px 0}
 button{background:var(--a);color:var(--on);border:0;font-weight:600;transition:transform .12s}
 button:active{transform:scale(.96)}
@@ -51,11 +54,14 @@ progress{width:100%;accent-color:var(--a)}
 <script>
 let db={gpa:[],courses:[],rem:[]},stack=[],view;
 try{db=JSON.parse(localStorage.getItem('student'))||db}catch(e){}
+db.notes??=[];
 const save=()=>{try{localStorage.setItem('student',JSON.stringify(db))}catch(e){alert('Could not save')}};
 const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function go(f){if(view&&view!==f)stack.push(view);view=f;draw()}
-function draw(){m.innerHTML='';m.style.animation='none';m.offsetHeight;m.style.animation='';$('nav').style.display=view===home?'none':'flex';view();scrollTo(0,0)}
+// reminders remove themselves 24 hours after their time
+function prune(){const n=db.rem.length;db.rem=db.rem.filter(r=>Date.now()-new Date(r.when)<864e5);if(db.rem.length<n)save()}
+function draw(){m.innerHTML='';prune();m.style.animation='none';m.offsetHeight;m.style.animation='';$('nav').style.display=view===home?'none':'flex';view();scrollTo(0,0)}
 function back(){view=stack.pop()||home;draw()}
 const h=(t,x)=>m.innerHTML=`<h1>${t}</h1>${x}`;
 const err=t=>$('.err').textContent=t;
@@ -65,18 +71,38 @@ const SEM='2026-27 S1';
 const f1=n=>n==null?'–':+n.toFixed(1)+'%';
 const two=p=>p==null?'–':`${f1(p)}  ${grade(p).letter}  ${grade(p).gpa.toFixed(1)}`;
 
-const PATHS={cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
+const PATHS={note:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
 const icon=k=>`<svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${PATHS[k]}"/></svg>`;
 const tile=(k,t,sub,f)=>{const b=btn('',f,'q row');b.innerHTML=icon(k)+`<span>${t}${sub?`<small>${sub}</small>`:''}</span>`;return b};
 function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
 function ask(t,yes,label='Delete'){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">${label}</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),1800)}
-function home(){h('Student','<div class="grid"></div>');
- [['cap','GPA',gpaMenu],['bell','Reminders',reminders]].forEach(([k,n,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+n;$('.grid').append(b)});
- const r=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when))[0];
- if(r){const day=d=>new Date(d).setHours(0,0,0,0),n=Math.round((day(r.when)-day(Date.now()))/864e5);
-  tile('bell',esc(r.title),n===0?'Today':n===1?'Tomorrow':`In ${n} days`,()=>go(reminders))}
+function news(){const out=[],now=[];
+ db.courses.forEach(c=>{const all=items(c.n),name=esc(c.name),r=course(c.vals,all).current;if(r==null)return;now.push({name,r});
+  const q=['q1','q2','q3','q4'].map(p=>({p:p.toUpperCase(),v:course(c.vals,all.filter(i=>i.period===p)).current})).filter(x=>x.v!=null);
+  if(q.length>1){const [a,b]=q.slice(-2),d=Math.round(b.v-a.v);out.push(d?`${d>0?'📈':'📉'} ${name} is ${d>0?'up':'down'} ${Math.abs(d)}% from ${a.p}`:`➖ ${name} is steady since ${a.p}`)}
+  const next=[...SCALE].reverse().find(x=>x[0]>Math.round(r)&&x[2]>grade(r).gpa);
+  if(next&&next[0]-r<=2)out.push(`🎯 ${name} is ${+(next[0]-r).toFixed(1)}% away from ${next[1]}`)});
+ if(now.length>1){now.sort((a,b)=>b.r-a.r);out.push(`⭐ ${now[0].name} is your strongest subject`)}
+ return out.slice(0,5)}
+function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
+ const up=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when)).slice(0,3);
+ h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}`}).join('')||'<tr><td>No deadlines yet'}</table></div>
+ <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
+ [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes]].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;$('.grid').append(b)});
  btn('Backup',()=>go(backup),'q')}
+
+let nid;
+function notes(){db.notes=db.notes.filter(x=>x.title.trim()||x.body.trim());save();
+ h('Notes','<input type="search" placeholder="Search"><div></div>');const box=m.lastElementChild;
+ const list=q=>{box.innerHTML='';db.notes.filter(x=>(x.title+x.body).toLowerCase().includes(q)).sort((a,b)=>b.at-a.at).forEach(x=>{
+  const b=btn('',()=>{nid=x.id;go(noteEdit)},'q row');b.innerHTML=`<span>${esc(x.title||'Untitled')}<small>${new Date(x.at).toLocaleDateString()}  ${esc(x.body.slice(0,30))}</small></span>`;box.append(b)})};
+ $('input').oninput=e=>list(e.target.value.toLowerCase());list('');
+ btn('+ New note',()=>{nid=id();db.notes.push({id:nid,title:'',body:'',at:Date.now()});go(noteEdit)})}
+function noteEdit(){const x=db.notes.find(y=>y.id===nid);if(!x)return back();
+ h('Note',`<input placeholder="Title" value="${esc(x.title)}"><textarea placeholder="Write here">${esc(x.body)}</textarea>`);
+ const t=$('input'),b=$('textarea');t.oninput=b.oninput=()=>{x.title=t.value;x.body=b.value;x.at=Date.now();save()};
+ btn('Delete note',()=>ask('Delete this note?',()=>{db.notes=db.notes.filter(y=>y!==x);save();back()}),'q')}
 
 function backup(){h('Backup','<p>Keep a copy of your grades and reminders.</p><p class="err"></p>');
  btn('Save backup',async()=>{const f=new File([JSON.stringify(db)],'student-backup.json',{type:'application/json'});
@@ -203,7 +229,10 @@ function progress(){const subs={},put=(n,s,v)=>{const k=n.trim().toLowerCase();(
   (db.gpa.length?chart('GPA',Object.entries(trend).sort(),4):'')+list.map(s=>chart(s.n,s.p,100)).join('')||'<h1>Progress</h1>Save a grade to see charts.')}
 
 const stamp=d=>new Date(d).toISOString().replace(/[-:]|\.\d{3}/g,'');
-function calendar(r){const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Student//EN','BEGIN:VEVENT','UID:'+r.id+'@student','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(r.when),'DURATION:PT15M','SUMMARY:'+r.title.replace(/([\\;,])/g,'\\$1'),'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+function calendar(r){
+ // Android handles a Google Calendar link more reliably than a downloaded .ics file
+ if(/Android/i.test(navigator.userAgent)){const q=new URLSearchParams({action:'TEMPLATE',text:r.title,dates:stamp(r.when)+'/'+stamp(+new Date(r.when)+9e5)});
+  const d=sheet('<h3>Add it to Google Calendar, then tap Save</h3><button>Open Calendar</button>');d.querySelector('button').onclick=()=>{d.remove();window.open('https://calendar.google.com/calendar/render?'+q,'_blank')};return}const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Student//EN','BEGIN:VEVENT','UID:'+r.id+'@student','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(r.when),'DURATION:PT15M','SUMMARY:'+r.title.replace(/([\\;,])/g,'\\$1'),'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));a.download='reminder.ics';a.click()}
 let er;
 function reminders(){h('Reminders',`<input id="t" placeholder="Title, e.g. Quiz Eng" value="${esc(er?.title)}"><input id="w" type="datetime-local" aria-label="Date and time" value="${er?.when||''}"><p class="err"></p>`);
