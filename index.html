@@ -103,7 +103,7 @@ function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
  const up=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when)).slice(0,3);
  h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}`}).join('')||'<tr><td>No deadlines yet'}</table></div>
  <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
- [['book','Courses',courses],['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
+ [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
  btn('Backup',()=>go(backup),'q')}
 
 let nid;
@@ -149,7 +149,7 @@ function myGpa(){h('GPA from courses','');
 function gpaMenu(){h('GPA','');
  tile('cap','My GPA','From your courses',()=>go(myGpa));
  tile('calc','GPA Calculator','All your subjects',()=>{cur=null;go(count)});
- tile('book','Course Calculator','One subject, step by step',()=>go(courses));
+ tile('book','Courses','Grades, add or delete',()=>go(courses));
  tile('target','Target Planner','What do I need?',()=>go(planner));
  tile('save','Saved','',()=>go(saved));tile('chart','Progress','',()=>go(progress))}
 
