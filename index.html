@@ -103,7 +103,7 @@ function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
  const up=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when)).slice(0,3);
  h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}`}).join('')||'<tr><td>No deadlines yet'}</table></div>
  <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
- [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
+ [['book','Courses',courses],['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
  btn('Backup',()=>go(backup),'q')}
 
 let nid;
@@ -179,7 +179,14 @@ function newCourse(then){const d=sheet(`<h3>New course</h3><input placeholder="N
   d.querySelector('button').onclick=()=>{const q=+d.querySelector('input').value;if(!(q>=1&&q<=20&&q%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
    cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{q1:q,q2:q,q3:q,q4:q}});save();d.remove();go(then)}}}
 function pickCourse(then){db.courses.forEach(c=>tile('book',esc(c.name),esc(c.sem),()=>{cid=c.id;go(then)}));btn('+ New course',()=>newCourse(then))}
-function courses(){h('Courses','');pickCourse(edit)}
+function removeCourse(c,then){ask(`Delete ${c.name}? Its grades will be gone.`,()=>{db.courses=db.courses.filter(x=>x!==c);save();toast('Course deleted');then()})}
+function courses(){h('Courses',db.courses.length?'':'<p>No courses yet.</p>');
+ db.courses.forEach(c=>{const d=data(c),r=course(d.vals,d.list).current,card=document.createElement('div');card.className='card row';
+  const open=btn('',()=>{cid=c.id;go(edit)},'q');open.style.cssText='flex:1;text-align:left;border:0;padding:0';
+  open.innerHTML=`<b>${esc(c.name)}</b><span style="float:right">${r==null?'–':f1(r)+' '+grade(r).letter}</span>${bar(r,`<small>${esc(c.sem)}</small>`)}`;
+  const del=btn('✕',()=>removeCourse(c,draw),'q');del.style.width='52px';del.setAttribute('aria-label','Delete '+c.name);
+  card.append(open,del);m.append(card)});
+ btn('+ New course',()=>newCourse(edit))}
 
 // One question per screen. Each step is a function that draws a page and calls next().
 function wizard(steps,done){const depth=stack.length;let i=0;
@@ -216,7 +223,8 @@ function edit(){const c=course_(),d=data(c),r=course(d.vals,d.list);
   const l=items(c.n).filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
   const b=btn('',()=>over!=null?report():fill(c,p),over!=null||done?'q on':'q');
   b.innerHTML=`${p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase()}<small>${set[sem]!=null?`In S${sem[3]}: ${up(set[sem])}%`:over!=null?up(over)+'%':done?done+' of '+l.length+' in':'Add'}</small>`;$('.grid').append(b)});
- m.insertAdjacentHTML('beforeend',`<details class="card"><summary>Specifics</summary><table>${d.list.filter(i=>filled(d.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${d.vals[i.key].s}/${d.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`)}
+ m.insertAdjacentHTML('beforeend',`<details class="card"><summary>Specifics</summary><table>${d.list.filter(i=>filled(d.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${d.vals[i.key].s}/${d.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`);
+ btn('Delete course',()=>removeCourse(c,back),'q').style.color='#d8434e'}
 
 let T;
 function planner(){h('What are you asking for?','<p>Pick a course.</p>');pickCourse(pickItems)}
