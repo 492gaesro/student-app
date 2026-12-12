@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Student">
+<title>Student</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f4ef;--card:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--a:#17734a;--on:#fff;--hi:#f2a93b}
+@media(prefers-color-scheme:dark){:root{--bg:#101311;--card:#1b201d;--ink:#edf2ee;--mute:#9aa79e;--line:#2d352f;--a:#4ccb8b;--on:#08130d}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px ui-rounded,-apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px 120px}
+main,nav,.sheet>div{max-width:480px;margin:auto}
+main{animation:in .28s ease-out}
+@keyframes in{from{opacity:0;transform:translateX(24px)}}
+@keyframes up{from{transform:translateY(100%)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+h1{font-size:30px;margin:8px 0 16px}h3{color:var(--mute)}
+input,select,button{font:inherit;color:inherit;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:0 14px;width:100%;margin:5px 0}
+button{background:var(--a);color:var(--on);border:0;font-weight:600;transition:transform .12s}
+button:active{transform:scale(.96)}
+button.q{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button.amber{background:var(--hi);color:#2b1a00}
+button.row{text-align:left;padding:12px 14px}
+button small{display:block;color:var(--mute);font-weight:400}
+button.on{border:2px solid var(--a);background:color-mix(in srgb,var(--a) 18%,var(--card))}
+.row{display:flex;gap:12px;align-items:center}
+.ic{color:var(--a);flex:none}
+.card{background:var(--card);border-radius:20px;padding:16px;margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid button{min-height:110px}.grid .ic{display:block;margin:0 auto 8px}
+.frac{display:flex;align-items:center;gap:10px;font-size:34px;margin:24px 0}
+.frac input{font-size:34px;min-height:92px;text-align:center;min-width:0}
+summary{min-height:44px;line-height:44px;font-weight:600}
+table{width:100%;border-collapse:collapse}td{padding:6px 2px}td+td{text-align:right}
+.big{font-size:40px;font-weight:700}
+.err{color:#d8434e;min-height:1em}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);padding:8px 16px calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:12px}
+progress{width:100%;accent-color:var(--a)}
+.sheet{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:2}
+.sheet>div{width:100%;background:var(--bg);border-radius:24px 24px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 16px);animation:up .25s ease-out}
+.toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 20px;border-radius:30px;z-index:3;animation:in .25s}
+</style>
+</head>
+<body>
+<main id="m"></main>
+<nav><button class="q" onclick="back()">Back</button><button class="q" onclick="stack=[];go(home)">Home</button></nav>
+<script src="calc.js"></script>
+<script>
+let db={gpa:[],courses:[],rem:[]},stack=[],view;
+try{db=JSON.parse(localStorage.getItem('student'))||db}catch(e){}
+const save=()=>{try{localStorage.setItem('student',JSON.stringify(db))}catch(e){alert('Could not save')}};
+const $=s=>document.querySelector(s),m=$('#m');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function go(f){if(view&&view!==f)stack.push(view);view=f;draw()}
+function draw(){m.innerHTML='';m.style.animation='none';m.offsetHeight;m.style.animation='';$('nav').style.display=view===home?'none':'flex';view();scrollTo(0,0)}
+function back(){view=stack.pop()||home;draw()}
+const h=(t,x)=>m.innerHTML=`<h1>${t}</h1>${x}`;
+const err=t=>$('.err').textContent=t;
+const btn=(t,f,c='')=>{const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=f;m.append(b);return b};
+const id=()=>Date.now().toString(36);
+const SEM='2026-27 S1';
+const f1=n=>n==null?'–':+n.toFixed(1)+'%';
+const two=p=>p==null?'–':`${f1(p)}  ${grade(p).letter}  ${grade(p).gpa.toFixed(1)}`;
+
+const PATHS={cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
+const icon=k=>`<svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${PATHS[k]}"/></svg>`;
+const tile=(k,t,sub,f)=>{const b=btn('',f,'q row');b.innerHTML=icon(k)+`<span>${t}${sub?`<small>${sub}</small>`:''}</span>`;return b};
+function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
+function ask(t,yes){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">Delete</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),1800)}
+function home(){h('Student','<div class="grid"></div>');
+ [['cap','GPA',gpaMenu],['bell','Reminders',reminders]].forEach(([k,n,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+n;$('.grid').append(b)})}
+function gpaMenu(){h('GPA','');
+ tile('calc','GPA Calculator','All your subjects',()=>{cur=null;go(count)});
+ tile('book','Course Calculator','One subject, step by step',()=>go(courses));
+ tile('target','Target Planner','What do I need?',()=>go(planner));
+ tile('save','Saved','',()=>go(saved));tile('chart','Progress','',()=>go(progress))}
+
+let cur,at=0;
+function count(){h('How many subjects?',`<input id="n" type="number" inputmode="numeric" min="1" max="20"><input id="s" value="${SEM}" aria-label="Semester"><p class="err"></p>`);
+ btn('Next',()=>{const n=+$('#n').value;if(!(n>=1&&n<=20&&n%1==0))return err('Enter 1 to 20');
+  cur={id:id(),sem:$('#s').value.trim()||SEM,subjects:Array.from({length:n},()=>({name:'',score:''}))};at=0;go(subject)})}
+function subject(){const s=cur.subjects[at],n=cur.subjects.length;
+ h(`Subject ${at+1}`,`<progress value="${at+1}" max="${n}"></progress><input id="nm" placeholder="Name" value="${esc(s.name)}"><input id="g" type="number" inputmode="decimal" placeholder="Grade 0–100" value="${s.score}"><p class="err"></p>`);
+ btn(at<n-1?'Next':'Save result',()=>{const nm=$('#nm').value.trim(),g=$('#g').value;
+  if(!nm)return err('Enter a name');if(g===''||g<0||g>100)return err('Grade must be 0 to 100');
+  s.name=nm;s.score=+g;
+  if(at<n-1){at++;return draw()}
+  const i=db.gpa.findIndex(x=>x.id===cur.id);i<0?db.gpa.push(cur):db.gpa[i]=cur;save();toast('Saved');go(result)});
+ if(at)btn('Previous subject',()=>{at--;draw()},'q')}
+function result(){const o=overall(cur.subjects);
+ h('Result',`<div class="card"><table>${cur.subjects.map(s=>`<tr><td>${esc(s.name)}<td>${s.score}<td>${grade(s.score).gpa.toFixed(1)}`).join('')}<tr><td><b>Overall</b><td><b>${o.total}/${o.max}</b><td><b>${o.gpa.toFixed(2)}</b></table></div><details><summary>Specifics</summary>Percentage ${f1(o.pct)}</details>`)}
+
+let cid;
+const course_=()=>db.courses.find(c=>c.id===cid);
+const PERIODS=['q1','q2','s1','q3','q4','s2'];
+db.courses.forEach(c=>{c.n??={};for(const p of PERIODS){const k=p+'.qz';if(c.vals[k]){c.vals[k+'0']=c.vals[k];delete c.vals[k]}}});
+function newCourse(then){const d=sheet(`<h3>New course</h3><input placeholder="Name"><input value="${SEM}" aria-label="Semester"><button>Next</button>`),[n,s]=d.querySelectorAll('input');
+ d.querySelector('button').onclick=()=>{const name=n.value.trim(),sem=s.value.trim()||SEM;if(!name)return n.focus();
+  d.firstChild.innerHTML='<h3>How many quizzes per quarter?</h3><input type="number" inputmode="numeric" placeholder="4"><p class="err"></p><button>Add course</button>';
+  d.querySelector('button').onclick=()=>{const q=+d.querySelector('input').value;if(!(q>=1&&q<=20&&q%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
+   cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{q1:q,q2:q,q3:q,q4:q}});save();d.remove();go(then)}}}
+function pickCourse(then){db.courses.forEach(c=>tile('book',esc(c.name),esc(c.sem),()=>{cid=c.id;go(then)}));btn('+ New course',()=>newCourse(then))}
+function courses(){h('Courses','');pickCourse(edit)}
+
+// One question per screen. Each step is a function that draws a page and calls next().
+function wizard(steps,done){const depth=stack.length;let i=0;
+ const run=k=>{const page=()=>{i=k;steps[k](()=>{if(k+1<steps.length)go(run(k+1));else{stack.length=depth+1;view=stack.pop();done()}},steps,k)};return page};
+ go(run(0))}
+function entry(title,v,next,skipText,save_){h(title,`<div class="frac"><input type="number" inputmode="decimal" aria-label="Score" placeholder="15" value="${v.s??''}">/<input type="number" inputmode="decimal" aria-label="Out of" placeholder="20" value="${v.m??''}"></div><p class="err"></p>`);
+ const [s,mx]=m.querySelectorAll('.frac input');
+ btn('Next',()=>{if(s.value===''||!(+mx.value>0)||+s.value<0||+s.value>+mx.value)return err('Enter a score and what it is out of, or tap Aced');save_({s:s.value,m:mx.value});next()});
+ btn('Aced it',()=>{const t=+mx.value>0?mx.value:'100';save_({s:t,m:t});next()},'amber');
+ btn(skipText,()=>{save_(null);next()},'q')}
+const step=(c,i,skip='Not done yet')=>next=>entry(i.label,c.vals[i.key]||{},next,skip,v=>{v?c.vals[i.key]=v:delete c.vals[i.key];save()});
+
+// All entries for one quarter; tap one to change it.
+const overview=(c,p)=>function page(){const l=items(c.n).filter(i=>i.period===p);
+ h(`${esc(c.name)} ${p.toUpperCase()}`,'<p>Tap one to change it.</p>');
+ l.forEach(i=>{const v=c.vals[i.key],b=btn('',()=>wizard([step(c,i,i.part==='bh'?'Use full marks':'Not done yet')],()=>{draw();toast('Saved')}),'q row');
+  b.style.justifyContent='space-between';b.innerHTML=`<span>${i.label}</span><span>${filled(v)?`${v.s} / ${v.m}`:i.part==='bh'?'Full marks':'Not done'}</span>`});
+ if(p[0]==='q')btn('Change number of quizzes',()=>{const d=sheet(`<h3>How many quizzes?</h3><input type="number" inputmode="numeric" value="${c.n[p]||1}"><p class="err"></p><button>Save</button>`);
+  d.querySelector('button').onclick=()=>{const n=+d.querySelector('input').value;if(!(n>=1&&n<=20&&n%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
+   for(let j=n;j<20;j++)delete c.vals[p+'.qz'+j];c.n[p]=n;save();d.remove();draw()}},'amber')};
+function fill(c,p){if(items(c.n).some(i=>i.period===p&&filled(c.vals[i.key])))return go(overview(c,p));
+ if(p[0]==='s')return wizard([step(c,items(c.n).find(i=>i.key===p))],()=>{draw();toast('Saved')});
+ const list=()=>items(c.n).filter(i=>i.period===p),base=list(),get=k=>base.find(i=>i.part===k);
+ const howMany=(next,steps,k)=>{h(`${p.toUpperCase()} quizzes`,`<p>How many quizzes?</p><input type="number" inputmode="numeric" value="${c.n[p]||''}"><p class="err"></p>`);
+  btn('Next',()=>{const n=+$('input').value;if(!(n>=1&&n<=20&&n%1===0))return err('Enter 1 to 20');
+   for(let j=n;j<20;j++)delete c.vals[p+'.qz'+j];c.n[p]=n;save();
+   steps.length=k+1;steps.push(...list().filter(i=>i.part==='qz').map(i=>step(c,i)),step(c,get('ex')),step(c,get('bh'),'Use full marks'));next()})};
+ wizard([step(c,get('hw')),step(c,get('cw')),howMany],()=>{draw();toast('Saved')})}
+
+function edit(){const c=course_(),all=items(c.n),r=course(c.vals,all);
+ h(esc(c.name),`<div class="card">Current<div class="big">${two(r.current)}</div>If aced: ${two(r.aced)}</div><div class="grid"></div><details class="card"><summary>Specifics</summary><table>${all.filter(i=>filled(c.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${c.vals[i.key].s}/${c.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`);
+ PERIODS.forEach(p=>{const l=all.filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
+  const b=btn('',()=>fill(c,p),done?'q on':'q');b.innerHTML=`${p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase()}<small>${done?done+' of '+l.length+' in':'Add'}</small>`;$('.grid').append(b)})}
+
+let T;
+function planner(){h('What are you asking for?','<p>Pick a course.</p>');pickCourse(pickItems)}
+function pickItems(){const c=course_(),all=items(c.n);T={keys:[]};
+ h('What do you need?','<p>Tap everything you want a score for.</p>');
+ PERIODS.forEach(p=>{m.insertAdjacentHTML('beforeend',`<h3>${p.toUpperCase()}</h3><div class="grid"></div>`);const g=m.lastChild;
+  all.filter(i=>i.period===p&&i.part!=='bh').forEach(i=>{const b=btn(i.label,()=>{const on=b.classList.toggle('on');T.keys=on?[...T.keys,i.key]:T.keys.filter(k=>k!==i.key)},'q');b.style.minHeight='56px';g.append(b)})});
+ m.insertAdjacentHTML('beforeend','<p class="err"></p>');
+ btn('Continue',()=>T.keys.length?go(pickTarget):err('Pick at least one'))}
+function pickTarget(){const c=course_(),ps=[...new Set(items(c.n).filter(i=>T.keys.includes(i.key)).map(i=>i.period))],one=ps.length===1&&ps[0][0]==='q';
+ h('Your target',`${one?`<select id="sc"><option value="${ps[0]}">For my ${ps[0].toUpperCase()} grade</option><option value="">For my whole year grade</option></select>`:''}<div class="grid"></div>`);
+ SCALE.filter(s=>s[0]).forEach(([min,letter])=>{const b=btn(`${letter}  ${min}%`,()=>{T.target=min;T.scope=one?$('#sc').value:'';details()},'q');b.style.minHeight='56px';$('.grid').append(b)})}
+function details(){const c=course_(),list=items(c.n).filter(i=>!T.scope||i.period===T.scope);
+ const periods=new Set(list.filter(i=>T.keys.includes(i.key)).map(i=>i.period));T.max={};
+ const steps=list.filter(i=>T.keys.includes(i.key)).map(i=>next=>{h(i.label,`<p>What is it out of?</p><input type="number" inputmode="decimal" value="${c.vals[i.key]?.m||''}" placeholder="100">`);btn('Next',()=>{T.max[i.key]=+$('input').value>0?$('input').value:100;next()})});
+ list.filter(i=>periods.has(i.period)&&!T.keys.includes(i.key)&&!filled(c.vals[i.key])&&i.part!=='bh').forEach(i=>steps.push(step(c,i,'Don’t know yet')));
+ wizard(steps,()=>go(answer))}
+function answer(){const c=course_(),list=items(c.n).filter(i=>!T.scope||i.period===T.scope),vals={...c.vals};
+ T.keys.forEach(k=>vals[k]={s:'',m:T.max[k]});
+ const r=plan(vals,T.target,T.keys,list),g=grade(T.target).letter;
+ h(`For ${g} ${T.scope?'in '+T.scope.toUpperCase():'this year'}`,r.status==='secured'?'<div class="card big">Already secured.</div>':r.status==='unreachable'?`<div class="card"><div class="big">Not reachable</div>Best possible: ${grade(r.best).letter}</div>`:r.lines.map(l=>`<div class="card">${l.label}<div class="big">${l.score} / ${l.max}</div>at least ${Math.round(l.score/l.max*100)}%</div>`).join(''));
+ m.insertAdjacentHTML('beforeend','<details class="card"><summary>Specifics</summary>Anything not entered or picked counts as full marks.</details>');
+ btn('Ask something else',()=>go(pickItems),'q')}
+
+function saved(){h('Saved','');
+ const all=[...db.gpa.map(g=>({sem:g.sem,t:`GPA ${overall(g.subjects).gpa.toFixed(2)}`,o:()=>{cur=g;at=0;go(subject)},del:()=>db.gpa=db.gpa.filter(x=>x!==g)})),
+  ...db.courses.map(c=>({sem:c.sem,t:c.name,o:()=>{cid=c.id;go(edit)},del:()=>db.courses=db.courses.filter(x=>x!==c)}))];
+ [...new Set(all.map(a=>a.sem))].sort().forEach(s=>{m.insertAdjacentHTML('beforeend',`<h3>${esc(s)}</h3>`);
+  all.filter(a=>a.sem===s).forEach(a=>{const row=document.createElement('div');row.className='row';
+   btn(a.t,a.o,'q');const open=m.lastChild;
+   const d=btn('Delete',()=>{ask('Delete '+a.t+'?',()=>{a.del();save();draw()})},'q');d.style.width='90px';
+   row.append(open,d);m.append(row)})})}
+
+function chart(name,pts,max){const n=pts.length,xy=pts.map((p,i)=>[n>1?10+i*280/(n-1):150,90-p[1]/max*80]);
+ return`<div class="card"><b>${esc(name)}</b><svg width="100%" viewBox="0 0 300 110" style="color:var(--a)"><polyline fill="none" stroke="currentColor" stroke-width="3" points="${xy.join(' ')}"/>${xy.map((c,i)=>`<circle cx="${c[0]}" cy="${c[1]}" r="4" fill="currentColor"/><text x="${c[0]}" y="106" text-anchor="middle" font-size="10" fill="currentColor">${+pts[i][1].toFixed(2)}</text>`).join('')}</svg><small>${esc(pts.map(p=>p[0]).join(', '))}</small></div>`}
+function progress(){const subs={},put=(n,s,v)=>{const k=n.trim().toLowerCase();(subs[k]??={n,p:{}}).p[s]=v};
+ db.gpa.forEach(g=>g.subjects.forEach(x=>put(x.name,g.sem,x.score)));
+ db.courses.forEach(c=>{const r=course(c.vals,items(c.n)).current;if(r!=null)put(c.name,c.sem,r)});
+ const list=Object.values(subs).map(s=>({n:s.n,p:Object.entries(s.p).sort()}));
+ const rank=[...list].sort((a,b)=>b.p.at(-1)[1]-a.p.at(-1)[1]);
+ const trend={};db.gpa.forEach(g=>trend[g.sem]=overall(g.subjects).gpa);
+ h('Progress',(rank.length>1?`<div class="card">Strongest: <b>${esc(rank[0].n)}</b><br>Weakest: <b>${esc(rank.at(-1).n)}</b></div>`:'')+
+  (db.gpa.length?chart('GPA',Object.entries(trend).sort(),4):'')+list.map(s=>chart(s.n,s.p,100)).join('')||'<h1>Progress</h1>Save a grade to see charts.')}
+
+const stamp=d=>new Date(d).toISOString().replace(/[-:]|\.\d{3}/g,'');
+function calendar(r){const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Student//EN','BEGIN:VEVENT','UID:'+r.id+'@student','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(r.when),'DURATION:PT15M','SUMMARY:'+r.title.replace(/([\\;,])/g,'\\$1'),'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));a.download='reminder.ics';a.click()}
+let er;
+function reminders(){h('Reminders',`<input id="t" placeholder="Title, e.g. Quiz Eng" value="${esc(er?.title)}"><input id="w" type="datetime-local" aria-label="Date and time" value="${er?.when||''}"><p class="err"></p>`);
+ btn(er?'Save changes':'Add reminder',()=>{const t=$('#t').value.trim(),w=$('#w').value;
+  if(!t)return err('Enter a title');if(!w||new Date(w)<new Date())return err('Pick a future time');
+  const r={id:er?.id||id(),title:t,when:w};db.rem=db.rem.filter(x=>x.id!==r.id).concat(r);er=null;save();draw();calendar(r)});
+ const now=new Date();
+ [['Upcoming',db.rem.filter(r=>new Date(r.when)>=now)],['Past',db.rem.filter(r=>new Date(r.when)<now)]].forEach(([n,l])=>{
+  if(l.length)m.insertAdjacentHTML('beforeend',`<h3>${n}</h3>`);
+  l.sort((a,b)=>a.when.localeCompare(b.when)).forEach(r=>{
+   m.insertAdjacentHTML('beforeend',`<div class="card"><b>${esc(r.title)}</b><br>${new Date(r.when).toLocaleString()}<div class="row"></div></div>`);
+   const row=m.lastChild.querySelector('.row'),add=(t,f)=>row.append(btn(t,f,'q'));
+   if(n==='Upcoming')add('Notify',()=>calendar(r));
+   add('Edit',()=>{er=r;draw()});add('Delete',()=>{ask('Delete '+r.title+'?',()=>{db.rem=db.rem.filter(x=>x!==r);save();draw()})})})})}
+
+go(home);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
