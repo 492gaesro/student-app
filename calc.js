@@ -25,12 +25,12 @@ const valid=v=>!filled(v)||(Number(v.m||100)>0&&Number(v.s)>=0&&Number(v.s)<=Num
 // vals: {itemKey:{s:score,m:max}}
 function course(vals,list=ITEMS){
   const has=i=>filled(vals[i.key])&&valid(vals[i.key]);
-  const started=new Set(list.filter(has).map(i=>i.period));
+  const started=new Set(list.filter(i=>has(i)&&!vals[i.key].auto).map(i=>i.period));
   let cur=0,curW=0,aced=0;
   list.forEach(i=>{
     const r=has(i)?ratio(vals[i.key]):null;
     aced+=(r??1)*i.w;
-    const c=r??(i.part==='bh'&&started.has(i.period)?1:null);
+    const c=i.part==='bh'?(started.has(i.period)?r??1:null):r;
     if(c!==null){// entered quizzes stand in for the whole 30% of their quarter
       const sum=f=>list.filter(x=>x.period===i.period&&x.part==='qz'&&f(x)).reduce((a,x)=>a+x.w,0);
       const w=i.part==='qz'?i.w*sum(()=>true)/sum(has):i.w;

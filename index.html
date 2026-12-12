@@ -54,7 +54,7 @@ progress{width:100%;accent-color:var(--a)}
 <script>
 let db={gpa:[],courses:[],rem:[]},stack=[],view;
 try{db=JSON.parse(localStorage.getItem('student'))||db}catch(e){}
-db.notes??=[];
+db.notes??=[];db.att??={};db.tt??={A:[],B:[]};db.archive??=[];
 const save=()=>{try{localStorage.setItem('student',JSON.stringify(db))}catch(e){alert('Could not save')}};
 const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -75,6 +75,7 @@ function data(c){let list=items(c.n,c.qw);const vals={...c.vals},set=c.set||{};
  [['sem1',['q1','q2','s1'],.5,'Semester 1'],['sem2',['q3','q4','s2'],.5,'Semester 2'],...['q1','q2','q3','q4'].map(q=>[q,[q],.2,q.toUpperCase()])].forEach(([k,ps,w,label])=>{
   if(set[k]==null)return;const i=list.findIndex(x=>ps.includes(x.period));if(i<0)return;
   list=list.filter(x=>!ps.includes(x.period));list.splice(i,0,{key:k+'.all',period:k,part:'all',w,label});vals[k+'.all']={s:set[k],m:100}});
+ ['q1','q2','q3','q4'].forEach(q=>{const k=q+'.bh',a=attend(c.id,q);if(a&&!filled(vals[k])&&list.some(i=>i.key===k))vals[k]={s:+(5+5*a.p/a.t).toFixed(2),m:10,auto:1}});
  return{list,vals}}
 const part=(d,...ps)=>course(d.vals,d.list.filter(i=>ps.includes(i.period))).current;
 function report(){const c=course_(),set=c.set||{},F=[['q1','Q1'],['q2','Q2'],['sem1','S1 total'],['q3','Q3'],['q4','Q4'],['sem2','S2 total']];
@@ -101,10 +102,10 @@ function news(){const out=[],now=[];
  return out.slice(0,5)}
 function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
  const up=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when)).slice(0,3);
- h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}`}).join('')||'<tr><td>No deadlines yet'}</table></div>
+ h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}<tr><td colspan="2"><small>${need(r)}</small>`}).join('')||'<tr><td>No deadlines yet'}</table></div>
  <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
  [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
- btn('Backup',()=>go(backup),'q')}
+ btn('Search',()=>go(search),'q');btn('Backup',()=>go(backup),'q')}
 
 let nid;
 function notes(){db.notes=db.notes.filter(x=>x.title.trim()||x.body.trim()||x.imgs?.length);save();
@@ -151,6 +152,8 @@ function gpaMenu(){h('GPA','');
  tile('calc','GPA Calculator','All your subjects',()=>{cur=null;go(count)});
  tile('book','Courses','Grades, add or delete',()=>go(courses));
  tile('target','Target Planner','What do I need?',()=>go(planner));
+ tile('cap','Attendance','Mark today’s classes',()=>{A=null;go(attendance)});
+ tile('note','Share report','All grades in one picture',()=>go(shareReport));
  tile('save','Saved','',()=>go(saved));tile('chart','Progress','',()=>go(progress))}
 
 let cur,at=0;
@@ -171,7 +174,7 @@ function result(){const o=overall(cur.subjects);
 let cid;
 const course_=()=>db.courses.find(c=>c.id===cid);
 const PERIODS=['q1','q2','s1','q3','q4','s2'];
-db.courses.forEach(c=>{c.n??={};for(const p of PERIODS){const k=p+'.qz';if(c.vals[k]){c.vals[k+'0']=c.vals[k];delete c.vals[k]}}});
+db.courses.forEach(c=>{c.n??={};for(const q of ['q1','q2','q3','q4'])delete c.vals[q+'.bh'];for(const p of PERIODS){const k=p+'.qz';if(c.vals[k]){c.vals[k+'0']=c.vals[k];delete c.vals[k]}}});
 // quiz count and weights; returns a reader that gives {n,w} or an error message
 function quizForm(box,n,w){box.innerHTML=`<input type="number" inputmode="numeric" placeholder="How many quizzes?" aria-label="How many quizzes" value="${n||''}"><label class="row"><input type="checkbox" style="width:26px;min-height:26px" ${w?'':'checked'}>Every quiz weighs the same</label><div></div><p></p>`;
  const [num,same]=box.querySelectorAll('input'),list=box.querySelector('div'),total=box.querySelector('p');
@@ -198,7 +201,8 @@ function courses(){h('Courses',db.courses.length?'':'<p>No courses yet.</p>');
   open.innerHTML=`<b>${esc(c.name)}</b><span style="float:right">${r==null?'–':f1(r)+' '+grade(r).letter}</span>${bar(r,`<small>${esc(c.sem)}</small>`)}`;
   const del=btn('✕',()=>removeCourse(c,draw),'q');del.style.width='52px';del.setAttribute('aria-label','Delete '+c.name);
   card.append(open,del);m.append(card)});
- btn('+ New course',()=>newCourse(edit))}
+ btn('+ New course',()=>newCourse(edit));
+ if(db.courses.length)btn('Archive this year',archiveYear,'q');btn('Archive',()=>go(archive),'q')}
 
 // One question per screen. Each step is a function that draws a page and calls next().
 function wizard(steps,done){const depth=stack.length;let i=0;
@@ -212,10 +216,10 @@ function entry(title,v,next,skipText,save_){h(title,`<div class="frac"><input ty
 const step=(c,i,skip='Not done yet')=>next=>entry(i.label,c.vals[i.key]||{},next,skip,v=>{v?c.vals[i.key]=v:delete c.vals[i.key];save()});
 
 // All entries for one quarter; tap one to change it.
-const overview=(c,p)=>function page(){const l=items(c.n,c.qw).filter(i=>i.period===p);
+const overview=(c,p)=>function page(){const l=items(c.n,c.qw).filter(i=>i.period===p&&i.part!=='bh');
  h(`${esc(c.name)} ${p.toUpperCase()}`,'<p>Tap one to change it.</p>');
  l.forEach(i=>{const v=c.vals[i.key],b=btn('',()=>wizard([step(c,i,i.part==='bh'?'Use full marks':'Not done yet')],()=>{draw();toast('Saved')}),'q row');
-  b.style.justifyContent='space-between';b.innerHTML=`<span>${i.label}</span><span>${filled(v)?`${v.s} / ${v.m}`:i.part==='bh'?'Full marks':'Not done'}</span>`});
+  b.style.justifyContent='space-between';b.innerHTML=`<span>${i.label}</span><span>${filled(v)?`${v.s} / ${v.m}`:i.part==='bh'?(attend(c.id,p)?`Attendance ${attend(c.id,p).p} of ${attend(c.id,p).t}`:'Full marks'):'Not done'}</span>`});
  if(p[0]==='q')btn('Change quizzes',()=>{const d=sheet('<h3>Quizzes</h3><div></div><p class="err"></p><button>Save</button>');d.firstChild.style.cssText='max-height:90vh;overflow:auto';
   const read=quizForm(d.firstChild.querySelector('div'),c.n[p]||1,c.qw?.[p]);
   d.querySelector('button').onclick=()=>{const q=read();if(typeof q==='string')return d.querySelector('.err').textContent=q;setQuiz(c,p,q);save();d.remove();draw()}},'amber')};
@@ -225,17 +229,17 @@ function fill(c,p){if(items(c.n,c.qw).some(i=>i.period===p&&filled(c.vals[i.key]
  const howMany=(next,steps,k)=>{h(`${p.toUpperCase()} quizzes`,'<div></div><p class="err"></p>');
   const read=quizForm(m.querySelector('div'),c.n[p],c.qw?.[p]);
   btn('Next',()=>{const q=read();if(typeof q==='string')return err(q);setQuiz(c,p,q);save();
-   steps.length=k+1;steps.push(...list().filter(i=>i.part==='qz').map(i=>step(c,i)),step(c,get('ex')),step(c,get('bh'),'Use full marks'));next()})};
+   steps.length=k+1;steps.push(...list().filter(i=>i.part==='qz').map(i=>step(c,i)),step(c,get('ex')));next()})};
  wizard([step(c,get('hw')),step(c,get('cw')),howMany],()=>{draw();toast('Saved')})}
 
 function edit(){const c=course_(),d=data(c),r=course(d.vals,d.list);
  h(esc(c.name),`<div class="card">Current<div class="big">${two(r.current)}</div>If aced: ${two(r.aced)}</div>`);
  btn('Enter report card grades',report,'amber');m.insertAdjacentHTML('beforeend','<div class="grid"></div>');
  PERIODS.forEach(p=>{const sem=p==='q1'||p==='q2'||p==='s1'?'sem1':'sem2',set=c.set||{},over=set[sem]??set[p];
-  const l=items(c.n,c.qw).filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
+  const l=items(c.n,c.qw).filter(i=>i.period===p&&i.part!=='bh'),done=l.filter(i=>filled(c.vals[i.key])).length;
   const b=btn('',()=>over!=null?report():fill(c,p),over!=null||done?'q on':'q');
   b.innerHTML=`${p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase()}<small>${set[sem]!=null?`In S${sem[3]}: ${up(set[sem])}%`:over!=null?up(over)+'%':done?done+' of '+l.length+' in':'Add'}</small>`;$('.grid').append(b)});
- m.insertAdjacentHTML('beforeend',`<details class="card"><summary>Specifics</summary><table>${d.list.filter(i=>filled(d.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${d.vals[i.key].s}/${d.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`);
+ m.insertAdjacentHTML('beforeend',`<details class="card"><summary>Specifics</summary><table>${d.list.filter(i=>i.part!=='bh'&&filled(d.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${d.vals[i.key].s}/${d.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`);
  btn('Delete course',()=>removeCourse(c,back),'q').style.color='#d8434e'}
 
 let T;
@@ -286,6 +290,22 @@ function progress(){const l=rows(),g=l.filter(x=>x.r!=null);h('Progress','');
  l.forEach((x,i)=>{const b=btn('',()=>{pr=i;go(detail)},'q');b.style.cssText='text-align:left;padding:12px 16px';
   b.innerHTML=`<b>${esc(x.name)}</b><span style="float:right">${x.r==null?'No grade yet':f1(x.r)+' '+grade(x.r).letter}</span>${bar(x.r,`<small>${esc(x.sem)}</small>`)}`});
  const t={};db.gpa.forEach(y=>t[y.sem]=overall(y.subjects).gpa);if(db.gpa.length)m.insertAdjacentHTML('beforeend',chart('GPA trend',Object.entries(t).sort(),4))}
+function shareReport(){const l=rows().filter(x=>x.r!=null);h('Share report','');
+ if(!l.length){m.insertAdjacentHTML('beforeend','<p>Add a grade first.</p>');return}
+ const cv=document.createElement('canvas'),W=1080,H=360+l.length*150;cv.width=W;cv.height=H;const g=cv.getContext('2d');
+ const text=(t,x,y,size,color='#18221c',align='left',bold=600)=>{g.font=`${bold} ${size}px -apple-system,system-ui,sans-serif`;g.fillStyle=color;g.textAlign=align;g.fillText(t,x,y)};
+ g.fillStyle='#f2f4ef';g.fillRect(0,0,W,H);g.fillStyle='#17734a';g.fillRect(0,0,W,240);
+ text('Grade report',60,105,64,'#fff');text(new Date().toLocaleDateString(undefined,{dateStyle:'long'}),60,170,34,'#fff','left',400);
+ text((l.reduce((a,x)=>a+grade(x.r).gpa,0)/l.length).toFixed(2),1020,125,84,'#fff','right');text('GPA',1020,180,34,'#fff','right',400);
+ l.forEach((x,i)=>{const y=270+i*150;g.fillStyle='#fff';g.fillRect(40,y,1000,132);
+  text(x.name.length>26?x.name.slice(0,25)+'…':x.name,70,y+52,40);text(`${f1(x.r)}  ${grade(x.r).letter}`,1010,y+52,44,'#17734a','right');
+  text([x.sem,...x.q.map((v,j)=>v==null?null:`Q${j+1} ${f1(v)}`).filter(Boolean)].join('   '),70,y+104,28,'#66736a','left',400)});
+ text('Current grades from entered scores',540,H-35,26,'#66736a','center',400);
+ const img=document.createElement('img');img.src=cv.toDataURL('image/png');img.alt='Grade report';img.style.cssText='width:100%;border-radius:14px';
+ let file;cv.toBlob(b=>file=new File([b],'grade-report.png',{type:'image/png'}));
+ btn('Share',async()=>{if(!file)return;if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')toast('Press and hold the picture to save it')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()});
+ m.append(img)}
 function detail(){const x=rows()[pr];if(!x)return back();const c=change(x),nx=x.r!=null&&[...SCALE].reverse().find(s=>s[0]>up(x.r)&&s[2]>grade(x.r).gpa);
  h(esc(x.name),`<div class="card"><div class="big">${two(x.r)}</div>${c?`${c.d>0?'Up':c.d<0?'Down':'No change'}${c.d?' '+Math.abs(c.d)+'%':''} since ${c.from}<br>`:''}${nx?`${nx[0]-up(x.r)}% more for ${nx[1]}`:''}</div>
  ${x.id?`<div class="card">${[['Q1',x.q[0]],['Q2',x.q[1]],['Semester 1',x.s1],['Q3',x.q[2]],['Q4',x.q[3]],['Semester 2',x.s2]].map(([n,v])=>`${n}<span style="float:right">${f1(v)}</span>${bar(v)}`).join('')}</div>`:''}`);
@@ -297,19 +317,59 @@ function calendar(r){
  if(/Android/i.test(navigator.userAgent)){const q=new URLSearchParams({action:'TEMPLATE',text:r.title,dates:stamp(r.when)+'/'+stamp(+new Date(r.when)+9e5)});
   const d=sheet('<h3>Add it to Google Calendar, then tap Save</h3><button>Open Calendar</button>');d.querySelector('button').onclick=()=>{d.remove();window.open('https://calendar.google.com/calendar/render?'+q,'_blank')};return}const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Student//EN','BEGIN:VEVENT','UID:'+r.id+'@student','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(r.when),'DURATION:PT15M','SUMMARY:'+r.title.replace(/([\\;,])/g,'\\$1'),'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));a.download='reminder.ics';a.click()}
+// score needed on one item, assuming the same percentage on everything else left
+function need(r){const c=db.courses.find(x=>x.id===r.course);if(!c||!r.item)return'';const d=data(c),i=d.list.find(x=>x.key===r.item);
+ if(!i||filled(d.vals[r.item]))return'';const t=c.target||93,out=r.out||100;d.vals[r.item]={s:'',m:out};
+ const p=plan(d.vals,t-.999,d.list.filter(x=>x.part!=='bh'&&!filled(d.vals[x.key])||x.key===r.item).map(x=>x.key),d.list),g=grade(t).letter;
+ if(p.status!=='need')return p.status==='secured'?`${g} already secured`:`${g} no longer reachable`;
+ const n=Math.min(out,Math.ceil(p.ratio*out-1e-9));return`Need ${n}/${out} (${up(n/out*100)}%) for ${g}`}
 let er;
-function reminders(){h('Reminders',`<input id="t" placeholder="Title, e.g. Quiz Eng" value="${esc(er?.title)}"><input id="w" type="datetime-local" aria-label="Date and time" value="${er?.when||''}"><p class="err"></p>`);
- btn(er?'Save changes':'Add reminder',()=>{const t=$('#t').value.trim(),w=$('#w').value;
+function reminders(){h('Reminders',`<input id="t" placeholder="Title, e.g. Quiz Eng" value="${esc(er?.title)}"><input id="w" type="datetime-local" aria-label="Date and time" value="${er?.when||''}">
+ <select id="c" aria-label="Course"><option value="">No course</option>${db.courses.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><div id="x"></div><p class="err"></p>`);
+ const sel=$('#c'),box=$('#x');sel.value=er?.course||'';
+ const fields=()=>{const c=db.courses.find(x=>x.id===sel.value);if(!c){box.innerHTML='';return}const d=data(c);
+  box.innerHTML=`<select id="i" aria-label="What">${d.list.filter(i=>i.part!=='bh'&&!filled(d.vals[i.key])).map(i=>`<option value="${i.key}">${i.label}</option>`).join('')}</select><div class="row"><input id="o" type="number" inputmode="decimal" placeholder="Out of, e.g. 15" value="${er?.out||''}"><select id="g" aria-label="Target">${SCALE.filter(x=>x[0]).map(x=>`<option value="${x[0]}"${x[0]===(c.target||93)?' selected':''}>Target ${x[1]}</option>`).join('')}</select></div>`;
+  if(er?.item&&er.course===c.id)$('#i').value=er.item};
+ sel.onchange=fields;fields();
+ btn(er?'Save changes':'Add reminder',()=>{const c=db.courses.find(x=>x.id===sel.value),item=c&&$('#i').value,w=$('#w').value;
+  const t=$('#t').value.trim()||(item?`${c.name} ${$('#i').selectedOptions[0].text}`:'');
   if(!t)return err('Enter a title');if(!w||new Date(w)<new Date())return err('Pick a future time');
-  const r={id:er?.id||id(),title:t,when:w};db.rem=db.rem.filter(x=>x.id!==r.id).concat(r);er=null;save();draw();calendar(r)});
+  if(c)c.target=+$('#g').value;
+  const r={id:er?.id||id(),title:t,when:w,course:c?.id,item,out:c?+$('#o').value||100:null};db.rem=db.rem.filter(x=>x.id!==r.id).concat(r);er=null;save();draw();calendar(r)});
  const now=new Date();
  [['Upcoming',db.rem.filter(r=>new Date(r.when)>=now)],['Past',db.rem.filter(r=>new Date(r.when)<now)]].forEach(([n,l])=>{
   if(l.length)m.insertAdjacentHTML('beforeend',`<h3>${n}</h3>`);
   l.sort((a,b)=>a.when.localeCompare(b.when)).forEach(r=>{
-   m.insertAdjacentHTML('beforeend',`<div class="card"><b>${esc(r.title)}</b><br>${new Date(r.when).toLocaleString()}<div class="row"></div></div>`);
+   m.insertAdjacentHTML('beforeend',`<div class="card"><b>${esc(r.title)}</b><br>${new Date(r.when).toLocaleString()}<br>${need(r)}<div class="row"></div></div>`);
    const row=m.lastChild.querySelector('.row'),add=(t,f)=>row.append(btn(t,f,'q'));
    if(n==='Upcoming')add('Notify',()=>calendar(r));
-   add('Edit',()=>{er=r;draw()});add('Delete',()=>{ask('Delete '+r.title+'?',()=>{db.rem=db.rem.filter(x=>x!==r);save();draw()})})})})}
+   add('Edit',()=>{er=r;draw()});add('Delete',()=>ask('Delete '+r.title+'?',()=>{db.rem=db.rem.filter(x=>x!==r);save();draw()}))})})}
+
+// attendance is 5 of the 10 behaviour points; behaviour itself is assumed full
+function attend(cid,q){let p=0,t=0;Object.values(db.att).forEach(d=>{if(d.q===q)d.marks.forEach(x=>{if(x.c===cid){t++;p+=x.p}})});return t?{p,t}:null}
+const courseName=i=>db.courses.find(c=>c.id===i)?.name;
+function timetable(){h('Timetable','');['A','B'].forEach(day=>{m.insertAdjacentHTML('beforeend',`<div class="card"><b>${day} day</b>${[0,1,2,3,4].map(n=>`<select data-d="${day}" data-n="${n}" aria-label="${day} class ${n+1}"><option value="">Class ${n+1}</option>${db.courses.map(c=>`<option value="${c.id}"${db.tt[day][n]===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select>`).join('')}</div>`)});
+ m.querySelectorAll('[data-d]').forEach(x=>x.onchange=()=>{db.tt[x.dataset.d][x.dataset.n]=x.value;save();toast('Saved')})}
+let A;
+function attendance(){h('Attendance','');btn('Timetable',()=>go(timetable),'q');
+ const today=new Date().toLocaleDateString('en-CA');A??={date:today,day:'A',q:db.lastQ||'q1'};const rec=db.att[A.date];if(rec){A.day=rec.day;A.q=rec.q}
+ m.insertAdjacentHTML('beforeend',`<input type="date" id="dt" value="${A.date}" aria-label="Date"><select id="q" aria-label="Quarter">${['q1','q2','q3','q4'].map(q=>`<option value="${q}"${q===A.q?' selected':''}>${q.toUpperCase()}</option>`).join('')}</select><div class="row">${['A','B'].map(d=>`<button class="q${d===A.day?' on':''}" data-day="${d}">${d} day</button>`).join('')}</div><div id="list"></div>`);
+ $('#dt').onchange=e=>{A.date=e.target.value||today;draw()};$('#q').onchange=e=>{A.q=e.target.value};
+ m.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{A.day=b.dataset.day;delete db.att[A.date];draw()});
+ const slots=rec&&rec.day===A.day?rec.marks:db.tt[A.day].filter(courseName).map(c=>({c,p:1}));
+ $('#list').innerHTML=slots.map((x,n)=>`<label class="card row"><input type="checkbox" style="width:30px;min-height:30px" data-n="${n}" ${x.p?'checked':''}>${esc(courseName(x.c)||'Deleted course')}</label>`).join('')||'<p>Set up this day in Timetable first.</p>';
+ if(slots.length)btn(rec?'Update attendance':'Save attendance',()=>{db.att[A.date]={day:A.day,q:A.q,marks:slots.map((x,n)=>({c:x.c,p:+m.querySelector(`[data-n="${n}"]`).checked}))};db.lastQ=A.q;save();toast('Saved');draw()});
+ const rows_=db.courses.map(c=>{const l=['q1','q2','q3','q4'].map(q=>[q,attend(c.id,q)]).filter(x=>x[1]);return l.length?`<tr><td>${esc(c.name)}<td>${l.map(([q,a])=>`${q.toUpperCase()}: ${+(5*a.p/a.t).toFixed(1)}/5 (${a.p} of ${a.t})`).join('<br>')}`:''}).join('');
+ if(rows_)m.insertAdjacentHTML('beforeend',`<div class="card"><table>${rows_}</table></div>`)}
+
+function search(){h('Search','<input type="search" placeholder="Courses, notes, reminders"><div></div>');const box=m.lastElementChild;
+ const all=[...db.courses.map(c=>({k:'book',t:c.name,x:c.sem,o:()=>{cid=c.id;go(edit)}})),...db.notes.map(n=>({k:'note',t:n.title||'Untitled',x:n.body,o:()=>{nid=n.id;go(noteEdit)}})),...db.rem.map(r=>({k:'bell',t:r.title,x:new Date(r.when).toLocaleDateString(),o:()=>go(reminders)}))];
+ $('input').oninput=e=>{const q=e.target.value.trim().toLowerCase();box.innerHTML='';if(q)all.filter(a=>(a.t+' '+a.x).toLowerCase().includes(q)).forEach(a=>{const b=btn('',a.o,'q row');b.innerHTML=icon(a.k)+`<span>${esc(a.t)}</span>`;box.append(b)});if(q&&!box.children.length)box.textContent='Nothing found'};$('input').focus()}
+
+function archiveYear(){const d=sheet('<h3>Archive this year</h3><p>Moves all courses and grades out of the way. You can restore them.</p><input placeholder="Name, e.g. 2026-27"><button class="amber">Archive</button>');
+ d.querySelector('button').onclick=()=>{db.archive.push({id:id(),name:d.querySelector('input').value.trim()||SEM.slice(0,7),courses:db.courses,gpa:db.gpa,att:db.att,tt:db.tt});db.courses=[];db.gpa=[];db.att={};db.tt={A:[],B:[]};save();d.remove();draw()}}
+function archive(){h('Archive',db.archive.length?'':'<p>Nothing archived yet.</p>');db.archive.forEach(y=>{m.insertAdjacentHTML('beforeend',`<div class="card"><b>${esc(y.name)}</b><table>${y.courses.map(c=>{const d=data(c);return`<tr><td>${esc(c.name)}<td>${two(course(d.vals,d.list).current)}`}).join('')}</table></div>`);
+ btn('Restore '+y.name,()=>ask('Bring back '+y.name+'?',()=>{db.courses.push(...y.courses);db.gpa.push(...y.gpa);Object.assign(db.att,y.att);if(!db.tt.A.length&&!db.tt.B.length)db.tt=y.tt;db.archive=db.archive.filter(x=>x!==y);save();draw()},'Restore'),'q')})}
 
 go(home);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
