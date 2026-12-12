@@ -68,7 +68,21 @@ const err=t=>$('.err').textContent=t;
 const btn=(t,f,c='')=>{const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=f;m.append(b);return b};
 const id=()=>Date.now().toString(36);
 const SEM='2026-27 S1';
-const f1=n=>n==null?'–':+n.toFixed(1)+'%';
+const up=n=>Math.ceil(n-1e-6);
+const f1=n=>n==null?'–':up(n)+'%';
+// report card grades (course.set) replace the detailed entries they cover
+function data(c){let list=items(c.n);const vals={...c.vals},set=c.set||{};
+ [['sem1',['q1','q2','s1'],.5,'Semester 1'],['sem2',['q3','q4','s2'],.5,'Semester 2'],...['q1','q2','q3','q4'].map(q=>[q,[q],.2,q.toUpperCase()])].forEach(([k,ps,w,label])=>{
+  if(set[k]==null)return;const i=list.findIndex(x=>ps.includes(x.period));if(i<0)return;
+  list=list.filter(x=>!ps.includes(x.period));list.splice(i,0,{key:k+'.all',period:k,part:'all',w,label});vals[k+'.all']={s:set[k],m:100}});
+ return{list,vals}}
+const part=(d,...ps)=>course(d.vals,d.list.filter(i=>ps.includes(i.period))).current;
+function report(){const c=course_(),set=c.set||{},F=[['q1','Q1'],['q2','Q2'],['sem1','S1 total'],['q3','Q3'],['q4','Q4'],['sem2','S2 total']];
+ const d=sheet(`<h3>Report card grades</h3><p>Leave blank to use detailed scores. A semester total replaces its quarters.</p><div class="grid">${F.map(([k,l])=>`<label>${l}<input type="number" inputmode="decimal" data-k="${k}" value="${set[k]??''}"></label>`).join('')}</div><p class="err"></p><button>Save</button>`);
+ d.firstChild.style.cssText='max-height:90vh;overflow:auto';
+ d.querySelector('button.q,button').onclick=()=>{const o={};for(const x of d.querySelectorAll('[data-k]')){if(x.value==='')continue;if(+x.value<0||+x.value>100)return d.querySelector('.err').textContent='Grades must be 0 to 100';o[x.dataset.k]=+x.value}
+  c.set=o;save();d.remove();draw()}}
+
 const two=p=>p==null?'–':`${f1(p)}  ${grade(p).letter}  ${grade(p).gpa.toFixed(1)}`;
 
 const PATHS={atom:'M12 11v2M3 12c0-5 18-5 18 0s-18 5-18 0M7.5 4c4-2.5 13 13 9 16S3.500 6.500 7.500 4M16.500 4c-4-2.500-13 13-9 16S20.500 6.500 16.500 4',note:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
@@ -78,8 +92,8 @@ function sheet(html){const d=document.createElement('div');d.className='sheet';d
 function ask(t,yes,label='Delete'){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">${label}</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),1800)}
 function news(){const out=[],now=[];
- db.courses.forEach(c=>{const all=items(c.n),name=esc(c.name),r=course(c.vals,all).current;if(r==null)return;now.push({name,r});
-  const q=['q1','q2','q3','q4'].map(p=>({p:p.toUpperCase(),v:course(c.vals,all.filter(i=>i.period===p)).current})).filter(x=>x.v!=null);
+ db.courses.forEach(c=>{const d=data(c),name=esc(c.name),r=course(d.vals,d.list).current;if(r==null)return;now.push({name,r});
+  const q=['q1','q2','q3','q4'].map(p=>({p:p.toUpperCase(),v:part(d,p)})).filter(x=>x.v!=null);
   if(q.length>1){const [a,b]=q.slice(-2),d=Math.round(b.v-a.v);out.push(d?`${d>0?'📈':'📉'} ${name} is ${d>0?'up':'down'} ${Math.abs(d)}% from ${a.p}`:`➖ ${name} is steady since ${a.p}`)}
   const next=[...SCALE].reverse().find(x=>x[0]>Math.round(r)&&x[2]>grade(r).gpa);
   if(next&&next[0]-r<=2)out.push(`🎯 ${name} is ${+(next[0]-r).toFixed(1)}% away from ${next[1]}`)});
@@ -128,7 +142,7 @@ function backup(){h('Backup','<p>Keep a copy of your grades and reminders.</p><p
   ask('Replace everything with this backup?',()=>{db=d;save();location.reload()},'Replace')}catch(x){err('That is not a Student backup file')}}}
 
 function myGpa(){h('GPA from courses','');
- const l=db.courses.map(c=>({c,r:course(c.vals,items(c.n)).current})).filter(x=>x.r!=null);
+ const l=db.courses.map(c=>({c,r:course(data(c).vals,data(c).list).current})).filter(x=>x.r!=null);
  if(!l.length){m.insertAdjacentHTML('beforeend','<p>Enter a grade in a course first.</p>');btn('Open courses',()=>go(courses));return}
  [...new Set(l.map(x=>x.c.sem))].sort().forEach(sem=>{const g=l.filter(x=>x.c.sem===sem);
   m.insertAdjacentHTML('beforeend',`<div class="card">${esc(sem)}<div class="big">${(g.reduce((a,x)=>a+grade(x.r).gpa,0)/g.length).toFixed(2)}</div><table>${g.map(x=>`<tr><td>${esc(x.c.name)}<td>${f1(x.r)}<td>${grade(x.r).letter}`).join('')}</table></div>`)})}
@@ -160,7 +174,8 @@ const PERIODS=['q1','q2','s1','q3','q4','s2'];
 db.courses.forEach(c=>{c.n??={};for(const p of PERIODS){const k=p+'.qz';if(c.vals[k]){c.vals[k+'0']=c.vals[k];delete c.vals[k]}}});
 function newCourse(then){const d=sheet(`<h3>New course</h3><input placeholder="Name"><input value="${SEM}" aria-label="Semester"><button>Next</button>`),[n,s]=d.querySelectorAll('input');
  d.querySelector('button').onclick=()=>{const name=n.value.trim(),sem=s.value.trim()||SEM;if(!name)return n.focus();
-  d.firstChild.innerHTML='<h3>How many quizzes per quarter?</h3><input type="number" inputmode="numeric" placeholder="4"><p class="err"></p><button>Add course</button>';
+  d.firstChild.innerHTML='<h3>How many quizzes per quarter?</h3><input type="number" inputmode="numeric" placeholder="4"><p class="err"></p><button>Add course</button><button class="q">I have report card grades</button>';
+  d.querySelector('button.q').onclick=()=>{cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{}});save();d.remove();go(then);if(then===edit)report()};
   d.querySelector('button').onclick=()=>{const q=+d.querySelector('input').value;if(!(q>=1&&q<=20&&q%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
    cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{q1:q,q2:q,q3:q,q4:q}});save();d.remove();go(then)}}}
 function pickCourse(then){db.courses.forEach(c=>tile('book',esc(c.name),esc(c.sem),()=>{cid=c.id;go(then)}));btn('+ New course',()=>newCourse(then))}
@@ -194,30 +209,34 @@ function fill(c,p){if(items(c.n).some(i=>i.period===p&&filled(c.vals[i.key])))re
    steps.length=k+1;steps.push(...list().filter(i=>i.part==='qz').map(i=>step(c,i)),step(c,get('ex')),step(c,get('bh'),'Use full marks'));next()})};
  wizard([step(c,get('hw')),step(c,get('cw')),howMany],()=>{draw();toast('Saved')})}
 
-function edit(){const c=course_(),all=items(c.n),r=course(c.vals,all);
- h(esc(c.name),`<div class="card">Current<div class="big">${two(r.current)}</div>If aced: ${two(r.aced)}</div><div class="grid"></div><details class="card"><summary>Specifics</summary><table>${all.filter(i=>filled(c.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${c.vals[i.key].s}/${c.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`);
- PERIODS.forEach(p=>{const l=all.filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
-  const b=btn('',()=>fill(c,p),done?'q on':'q');b.innerHTML=`${p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase()}<small>${done?done+' of '+l.length+' in':'Add'}</small>`;$('.grid').append(b)})}
+function edit(){const c=course_(),d=data(c),r=course(d.vals,d.list);
+ h(esc(c.name),`<div class="card">Current<div class="big">${two(r.current)}</div>If aced: ${two(r.aced)}</div>`);
+ btn('Enter report card grades',report,'amber');m.insertAdjacentHTML('beforeend','<div class="grid"></div>');
+ PERIODS.forEach(p=>{const sem=p==='q1'||p==='q2'||p==='s1'?'sem1':'sem2',set=c.set||{},over=set[sem]??set[p];
+  const l=items(c.n).filter(i=>i.period===p),done=l.filter(i=>filled(c.vals[i.key])).length;
+  const b=btn('',()=>over!=null?report():fill(c,p),over!=null||done?'q on':'q');
+  b.innerHTML=`${p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase()}<small>${set[sem]!=null?`In S${sem[3]}: ${up(set[sem])}%`:over!=null?up(over)+'%':done?done+' of '+l.length+' in':'Add'}</small>`;$('.grid').append(b)});
+ m.insertAdjacentHTML('beforeend',`<details class="card"><summary>Specifics</summary><table>${d.list.filter(i=>filled(d.vals[i.key])).map(i=>`<tr><td>${i.label}<td>${d.vals[i.key].s}/${d.vals[i.key].m}`).join('')||'<tr><td>Nothing entered'}</table></details>`)}
 
 let T;
 function planner(){h('What are you asking for?','<p>Pick a course.</p>');pickCourse(pickItems)}
 function pickItems(){const c=course_(),all=items(c.n);T={keys:[]};
  h('What do you need?','<p>Tap everything you want a score for.</p>');
  PERIODS.forEach(p=>{m.insertAdjacentHTML('beforeend',`<h3>${p.toUpperCase()}</h3><div class="grid"></div>`);const g=m.lastChild;
-  all.filter(i=>i.period===p&&i.part!=='bh').forEach(i=>{const b=btn(i.label,()=>{const on=b.classList.toggle('on');T.keys=on?[...T.keys,i.key]:T.keys.filter(k=>k!==i.key)},'q');b.style.minHeight='56px';g.append(b)})});
+  all.filter(i=>i.period===p&&i.part!=='bh'&&!(c.set&&(c.set[p]!=null||c.set[p==='q1'||p==='q2'||p==='s1'?'sem1':'sem2']!=null))).forEach(i=>{const b=btn(i.label,()=>{const on=b.classList.toggle('on');T.keys=on?[...T.keys,i.key]:T.keys.filter(k=>k!==i.key)},'q');b.style.minHeight='56px';g.append(b)})});
  m.insertAdjacentHTML('beforeend','<p class="err"></p>');
  btn('Continue',()=>T.keys.length?go(pickTarget):err('Pick at least one'))}
 function pickTarget(){const c=course_(),ps=[...new Set(items(c.n).filter(i=>T.keys.includes(i.key)).map(i=>i.period))],one=ps.length===1&&ps[0][0]==='q';
  h('Your target',`${one?`<select id="sc"><option value="${ps[0]}">For my ${ps[0].toUpperCase()} grade</option><option value="">For my whole year grade</option></select>`:''}<div class="grid"></div>`);
  SCALE.filter(s=>s[0]).forEach(([min,letter])=>{const b=btn(`${letter}  ${min}%`,()=>{T.target=min;T.scope=one?$('#sc').value:'';details()},'q');b.style.minHeight='56px';$('.grid').append(b)})}
-function details(){const c=course_(),list=items(c.n).filter(i=>!T.scope||i.period===T.scope);
+function details(){const c=course_(),d=data(c),list=d.list.filter(i=>!T.scope||i.period===T.scope);
  const periods=new Set(list.filter(i=>T.keys.includes(i.key)).map(i=>i.period));T.max={};
  const steps=list.filter(i=>T.keys.includes(i.key)).map(i=>next=>{h(i.label,`<p>What is it out of?</p><input type="number" inputmode="decimal" value="${c.vals[i.key]?.m||''}" placeholder="100">`);btn('Next',()=>{T.max[i.key]=+$('input').value>0?$('input').value:100;next()})});
- list.filter(i=>periods.has(i.period)&&!T.keys.includes(i.key)&&!filled(c.vals[i.key])&&i.part!=='bh').forEach(i=>steps.push(step(c,i,'Don’t know yet')));
+ list.filter(i=>periods.has(i.period)&&!T.keys.includes(i.key)&&!filled(d.vals[i.key])&&i.part!=='bh').forEach(i=>steps.push(step(c,i,'Don’t know yet')));
  wizard(steps,()=>go(answer))}
-function answer(){const c=course_(),list=items(c.n).filter(i=>!T.scope||i.period===T.scope),vals={...c.vals};
+function answer(){const d=data(course_()),list=d.list.filter(i=>!T.scope||i.period===T.scope),vals={...d.vals};
  T.keys.forEach(k=>vals[k]={s:'',m:T.max[k]});
- const r=plan(vals,T.target,T.keys,list),g=grade(T.target).letter;
+ const r=plan(vals,T.target-.999,T.keys,list),g=grade(T.target).letter;
  h(`For ${g} ${T.scope?'in '+T.scope.toUpperCase():'this year'}`,r.status==='secured'?'<div class="card big">Already secured.</div>':r.status==='unreachable'?`<div class="card"><div class="big">Not reachable</div>Best possible: ${grade(r.best).letter}</div>`:r.lines.map(l=>`<div class="card">${l.label}<div class="big">${l.score} / ${l.max}</div>at least ${Math.round(l.score/l.max*100)}%</div>`).join(''));
  m.insertAdjacentHTML('beforeend','<details class="card"><summary>Specifics</summary>Anything not entered or picked counts as full marks.</details>');
  btn('Ask something else',()=>go(pickItems),'q')}
@@ -233,14 +252,24 @@ function saved(){h('Saved','');
 
 function chart(name,pts,max){const n=pts.length,xy=pts.map((p,i)=>[n>1?10+i*280/(n-1):150,90-p[1]/max*80]);
  return`<div class="card"><b>${esc(name)}</b><svg width="100%" viewBox="0 0 300 110" style="color:var(--a)"><polyline fill="none" stroke="currentColor" stroke-width="3" points="${xy.join(' ')}"/>${xy.map((c,i)=>`<circle cx="${c[0]}" cy="${c[1]}" r="4" fill="currentColor"/><text x="${c[0]}" y="106" text-anchor="middle" font-size="10" fill="currentColor">${+pts[i][1].toFixed(2)}</text>`).join('')}</svg><small>${esc(pts.map(p=>p[0]).join(', '))}</small></div>`}
-function progress(){const subs={},put=(n,s,v)=>{const k=n.trim().toLowerCase();(subs[k]??={n,p:{}}).p[s]=v};
- db.gpa.forEach(g=>g.subjects.forEach(x=>put(x.name,g.sem,x.score)));
- db.courses.forEach(c=>{const r=course(c.vals,items(c.n)).current;if(r!=null)put(c.name,c.sem,r)});
- const list=Object.values(subs).map(s=>({n:s.n,p:Object.entries(s.p).sort()}));
- const rank=[...list].sort((a,b)=>b.p.at(-1)[1]-a.p.at(-1)[1]);
- const trend={};db.gpa.forEach(g=>trend[g.sem]=overall(g.subjects).gpa);
- h('Progress',(rank.length>1?`<div class="card">Strongest: <b>${esc(rank[0].n)}</b><br>Weakest: <b>${esc(rank.at(-1).n)}</b></div>`:'')+
-  (db.gpa.length?chart('GPA',Object.entries(trend).sort(),4):'')+list.map(s=>chart(s.n,s.p,100)).join('')||'<h1>Progress</h1>Save a grade to see charts.')}
+let pr;
+const bar=(v,t='')=>`<div style="background:var(--line);border-radius:8px;height:10px;margin:6px 0"><div style="width:${Math.min(100,v||0)}%;height:10px;border-radius:8px;background:var(--a)"></div></div>${t}`;
+function rows(){const out=db.courses.map(c=>{const d=data(c),q=['q1','q2','q3','q4'].map(p=>part(d,p));
+  return{id:c.id,name:c.name,sem:c.sem,r:course(d.vals,d.list).current,q,s1:part(d,'q1','q2','s1','sem1'),s2:part(d,'q3','q4','s2','sem2')}});
+ db.gpa.forEach(g=>g.subjects.forEach(x=>{if(!out.some(o=>o.name.toLowerCase()===x.name.toLowerCase()&&o.id))out.push({name:x.name,sem:g.sem,r:x.score,q:[]})}));
+ return out.sort((a,b)=>(b.r??-1)-(a.r??-1))}
+const change=x=>{const v=x.q.map((v,i)=>({v,i})).filter(o=>o.v!=null);if(v.length<2)return null;const[a,b]=v.slice(-2);return{d:up(b.v)-up(a.v),from:'Q'+(a.i+1)}};
+function progress(){const l=rows(),g=l.filter(x=>x.r!=null);h('Progress','');
+ if(!l.length){m.insertAdjacentHTML('beforeend','<p>Add a course to see charts.</p>');return}
+ if(g.length){const rise=g.map(x=>({x,c:change(x)})).filter(o=>o.c?.d>0).sort((a,b)=>b.c.d-a.c.d)[0];
+  m.insertAdjacentHTML('beforeend',`<div class="card">Average<div class="big">${f1(g.reduce((a,x)=>a+x.r,0)/g.length)}</div>⭐ Best: ${esc(g[0].name)}${g.length>1?`<br>🎯 Focus on: ${esc(g.at(-1).name)}`:''}${rise?`<br>📈 Most improved: ${esc(rise.x.name)} (+${rise.c.d}%)`:''}</div>`)}
+ l.forEach((x,i)=>{const b=btn('',()=>{pr=i;go(detail)},'q');b.style.cssText='text-align:left;padding:12px 16px';
+  b.innerHTML=`<b>${esc(x.name)}</b><span style="float:right">${x.r==null?'No grade yet':f1(x.r)+' '+grade(x.r).letter}</span>${bar(x.r,`<small>${esc(x.sem)}</small>`)}`});
+ const t={};db.gpa.forEach(y=>t[y.sem]=overall(y.subjects).gpa);if(db.gpa.length)m.insertAdjacentHTML('beforeend',chart('GPA trend',Object.entries(t).sort(),4))}
+function detail(){const x=rows()[pr];if(!x)return back();const c=change(x),nx=x.r!=null&&[...SCALE].reverse().find(s=>s[0]>up(x.r)&&s[2]>grade(x.r).gpa);
+ h(esc(x.name),`<div class="card"><div class="big">${two(x.r)}</div>${c?`${c.d>0?'Up':c.d<0?'Down':'No change'}${c.d?' '+Math.abs(c.d)+'%':''} since ${c.from}<br>`:''}${nx?`${nx[0]-up(x.r)}% more for ${nx[1]}`:''}</div>
+ ${x.id?`<div class="card">${[['Q1',x.q[0]],['Q2',x.q[1]],['Semester 1',x.s1],['Q3',x.q[2]],['Q4',x.q[3]],['Semester 2',x.s2]].map(([n,v])=>`${n}<span style="float:right">${f1(v)}</span>${bar(v)}`).join('')}</div>`:''}`);
+ if(x.id)btn('Open course',()=>{cid=x.id;go(edit)})}
 
 const stamp=d=>new Date(d).toISOString().replace(/[-:]|\.\d{3}/g,'');
 function calendar(r){

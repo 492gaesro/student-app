@@ -15,7 +15,7 @@ function items(n={}){const out=[];
   return out;
 }
 const ITEMS=items();
-const grade=pct=>{const r=Math.round(pct),g=SCALE.find(s=>r>=s[0])||SCALE[SCALE.length-1];return{letter:g[1],gpa:g[2]}};
+const grade=pct=>{const r=Math.ceil(pct-1e-6),g=SCALE.find(s=>r>=s[0])||SCALE[SCALE.length-1];return{letter:g[1],gpa:g[2]}};
 const filled=v=>v&&v.s!==''&&v.s!=null;
 const ratio=v=>Number(v.s)/Number(v.m||100);
 const valid=v=>!filled(v)||(Number(v.m||100)>0&&Number(v.s)>=0&&Number(v.s)<=Number(v.m||100));
