@@ -1,4 +1,4 @@
-const C='student-v1',F=['./','index.html','calc.js'];
+const C='student-v1',F=['./','index.html','calc.js','icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F))));
 // Online: fetch the newest copy. Offline: use the saved one.
 self.addEventListener('fetch',e=>e.respondWith(

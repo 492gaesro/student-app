@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Student">
 <title>Student</title>
+<link rel="apple-touch-icon" href="icon.png">
 <style>
 :root{color-scheme:light dark;--bg:#f2f4ef;--card:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--a:#17734a;--on:#fff;--hi:#f2a93b}
 @media(prefers-color-scheme:dark){:root{--bg:#101311;--card:#1b201d;--ink:#edf2ee;--mute:#9aa79e;--line:#2d352f;--a:#4ccb8b;--on:#08130d}}
@@ -68,11 +69,31 @@ const PATHS={cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 
 const icon=k=>`<svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${PATHS[k]}"/></svg>`;
 const tile=(k,t,sub,f)=>{const b=btn('',f,'q row');b.innerHTML=icon(k)+`<span>${t}${sub?`<small>${sub}</small>`:''}</span>`;return b};
 function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
-function ask(t,yes){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">Delete</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
+function ask(t,yes,label='Delete'){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">${label}</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),1800)}
 function home(){h('Student','<div class="grid"></div>');
- [['cap','GPA',gpaMenu],['bell','Reminders',reminders]].forEach(([k,n,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+n;$('.grid').append(b)})}
+ [['cap','GPA',gpaMenu],['bell','Reminders',reminders]].forEach(([k,n,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+n;$('.grid').append(b)});
+ const r=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when))[0];
+ if(r){const day=d=>new Date(d).setHours(0,0,0,0),n=Math.round((day(r.when)-day(Date.now()))/864e5);
+  tile('bell',esc(r.title),n===0?'Today':n===1?'Tomorrow':`In ${n} days`,()=>go(reminders))}
+ btn('Backup',()=>go(backup),'q')}
+
+function backup(){h('Backup','<p>Keep a copy of your grades and reminders.</p><p class="err"></p>');
+ btn('Save backup',async()=>{const f=new File([JSON.stringify(db)],'student-backup.json',{type:'application/json'});
+  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')err('Could not save the backup')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()});
+ m.insertAdjacentHTML('beforeend','<h3>Restore from a file</h3><input type="file" accept=".json,application/json">');
+ m.querySelector('input[type=file]').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
+  if(![d.gpa,d.courses,d.rem].every(Array.isArray))throw 0;
+  ask('Replace everything with this backup?',()=>{db=d;save();location.reload()},'Replace')}catch(x){err('That is not a Student backup file')}}}
+
+function myGpa(){h('GPA from courses','');
+ const l=db.courses.map(c=>({c,r:course(c.vals,items(c.n)).current})).filter(x=>x.r!=null);
+ if(!l.length){m.insertAdjacentHTML('beforeend','<p>Enter a grade in a course first.</p>');btn('Open courses',()=>go(courses));return}
+ [...new Set(l.map(x=>x.c.sem))].sort().forEach(sem=>{const g=l.filter(x=>x.c.sem===sem);
+  m.insertAdjacentHTML('beforeend',`<div class="card">${esc(sem)}<div class="big">${(g.reduce((a,x)=>a+grade(x.r).gpa,0)/g.length).toFixed(2)}</div><table>${g.map(x=>`<tr><td>${esc(x.c.name)}<td>${f1(x.r)}<td>${grade(x.r).letter}`).join('')}</table></div>`)})}
 function gpaMenu(){h('GPA','');
+ tile('cap','My GPA','From your courses',()=>go(myGpa));
  tile('calc','GPA Calculator','All your subjects',()=>{cur=null;go(count)});
  tile('book','Course Calculator','One subject, step by step',()=>go(courses));
  tile('target','Target Planner','What do I need?',()=>go(planner));
