@@ -71,7 +71,7 @@ const SEM='2026-27 S1';
 const f1=n=>n==null?'–':+n.toFixed(1)+'%';
 const two=p=>p==null?'–':`${f1(p)}  ${grade(p).letter}  ${grade(p).gpa.toFixed(1)}`;
 
-const PATHS={note:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
+const PATHS={atom:'M12 11v2M3 12c0-5 18-5 18 0s-18 5-18 0M7.5 4c4-2.5 13 13 9 16S3.500 6.500 7.500 4M16.500 4c-4-2.500-13 13-9 16S20.500 6.500 16.500 4',note:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
 const icon=k=>`<svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${PATHS[k]}"/></svg>`;
 const tile=(k,t,sub,f)=>{const b=btn('',f,'q row');b.innerHTML=icon(k)+`<span>${t}${sub?`<small>${sub}</small>`:''}</span>`;return b};
 function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
@@ -89,11 +89,11 @@ function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
  const up=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when)).slice(0,3);
  h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}`}).join('')||'<tr><td>No deadlines yet'}</table></div>
  <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
- [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes]].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;$('.grid').append(b)});
+ [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
  btn('Backup',()=>go(backup),'q')}
 
 let nid;
-function notes(){db.notes=db.notes.filter(x=>x.title.trim()||x.body.trim());save();
+function notes(){db.notes=db.notes.filter(x=>x.title.trim()||x.body.trim()||x.imgs?.length);save();
  h('Notes','<input type="search" placeholder="Search"><div></div>');const box=m.lastElementChild;
  const list=q=>{box.innerHTML='';db.notes.filter(x=>(x.title+x.body).toLowerCase().includes(q)).sort((a,b)=>b.at-a.at).forEach(x=>{
   const b=btn('',()=>{nid=x.id;go(noteEdit)},'q row');b.innerHTML=`<span>${esc(x.title||'Untitled')}<small>${new Date(x.at).toLocaleDateString()}  ${esc(x.body.slice(0,30))}</small></span>`;box.append(b)})};
@@ -102,6 +102,20 @@ function notes(){db.notes=db.notes.filter(x=>x.title.trim()||x.body.trim());save
 function noteEdit(){const x=db.notes.find(y=>y.id===nid);if(!x)return back();
  h('Note',`<input placeholder="Title" value="${esc(x.title)}"><textarea placeholder="Write here">${esc(x.body)}</textarea>`);
  const t=$('input'),b=$('textarea');t.oninput=b.oninput=()=>{x.title=t.value;x.body=b.value;x.at=Date.now();save()};
+ const pics=x.imgs??=[];
+ // shrink pictures so they fit in the phone's storage
+ const addPic=async file=>{try{const bmp=await createImageBitmap(file),k=Math.min(1,1200/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');
+   cv.width=bmp.width*k;cv.height=bmp.height*k;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(bmp,0,0,cv.width,cv.height);
+   pics.push(cv.toDataURL('image/jpeg',.75));x.at=Date.now();
+   try{localStorage.setItem('student',JSON.stringify(db))}catch(e){pics.pop();return toast('Storage is full')}
+   if(view===noteEdit)draw()}catch(e){toast('Could not add that picture')}};
+ pics.forEach((src,n)=>{const im=document.createElement('img');im.src=src;im.alt='Picture '+(n+1);im.style.cssText='width:100%;border-radius:14px;margin:6px 0';
+  im.onclick=()=>{const d=sheet('<button class="amber">Remove picture</button><button class="q">Close</button>'),[r,c]=d.querySelectorAll('button');r.onclick=()=>{d.remove();pics.splice(n,1);save();draw()};c.onclick=()=>d.remove()};m.append(im)});
+ b.style.minHeight=pics.length?'25vh':'';
+ b.onpaste=e=>{const f=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'))?.getAsFile();if(f){e.preventDefault();addPic(f)}};
+ btn('Paste screenshot',async()=>{try{for(const it of await navigator.clipboard.read()){const type=it.types.find(t=>t.startsWith('image/'));if(type)return addPic(await it.getType(type))}toast('No picture copied')}catch(e){toast('Could not paste. Try Upload')}});
+ const up=document.createElement('input');up.type='file';up.accept='image/*';up.multiple=true;up.hidden=true;up.onchange=async()=>{for(const f of up.files)await addPic(f)};m.append(up);
+ btn('Upload picture',()=>up.click(),'q');
  btn('Delete note',()=>ask('Delete this note?',()=>{db.notes=db.notes.filter(y=>y!==x);save();back()}),'q')}
 
 function backup(){h('Backup','<p>Keep a copy of your grades and reminders.</p><p class="err"></p>');
