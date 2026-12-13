@@ -45,6 +45,9 @@ progress{width:100%;accent-color:var(--a)}
 .sheet{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:2}
 .sheet>div{width:100%;background:var(--bg);border-radius:24px 24px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 16px);animation:up .25s ease-out}
 .toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 20px;border-radius:30px;z-index:3;animation:in .25s}
+input:not([type=checkbox]):not([type=file]),select{height:52px;min-width:0;max-width:100%}
+input[type=datetime-local],input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;line-height:50px}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
 </style>
 </head>
 <body>
@@ -58,7 +61,7 @@ db.notes??=[];db.att??={};db.tt??={A:[],B:[]};db.archive??=[];
 const save=()=>{try{localStorage.setItem('student',JSON.stringify(db))}catch(e){alert('Could not save')}};
 const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function go(f){if(view&&view!==f)stack.push(view);view=f;draw()}
+function go(f){if(view===home)er=null;if(view&&view!==f)stack.push(view);view=f;draw()}
 // reminders remove themselves 24 hours after their time
 function prune(){const n=db.rem.length;db.rem=db.rem.filter(r=>Date.now()-new Date(r.when)<864e5);if(db.rem.length<n)save()}
 function draw(){m.innerHTML='';prune();m.style.animation='none';m.offsetHeight;m.style.animation='';$('nav').style.display=view===home?'none':'flex';view();scrollTo(0,0)}
@@ -95,9 +98,9 @@ function toast(t){const d=document.createElement('div');d.className='toast';d.te
 function news(){const out=[],now=[];
  db.courses.forEach(c=>{const d=data(c),name=esc(c.name),r=course(d.vals,d.list).current;if(r==null)return;now.push({name,r});
   const q=['q1','q2','q3','q4'].map(p=>({p:p.toUpperCase(),v:part(d,p)})).filter(x=>x.v!=null);
-  if(q.length>1){const [a,b]=q.slice(-2),d=Math.round(b.v-a.v);out.push(d?`${d>0?'📈':'📉'} ${name} is ${d>0?'up':'down'} ${Math.abs(d)}% from ${a.p}`:`➖ ${name} is steady since ${a.p}`)}
-  const next=[...SCALE].reverse().find(x=>x[0]>Math.round(r)&&x[2]>grade(r).gpa);
-  if(next&&next[0]-r<=2)out.push(`🎯 ${name} is ${+(next[0]-r).toFixed(1)}% away from ${next[1]}`)});
+  if(q.length>1){const [a,b]=q.slice(-2),d=up(b.v)-up(a.v);out.push(d?`${d>0?'📈':'📉'} ${name} is ${d>0?'up':'down'} ${Math.abs(d)}% from ${a.p}`:`➖ ${name} is steady since ${a.p}`)}
+  const next=[...SCALE].reverse().find(x=>x[0]>up(r)&&x[2]>grade(r).gpa);
+  if(next&&next[0]-up(r)<=2)out.push(`🎯 ${name} is ${next[0]-up(r)}% away from ${next[1]}`)});
  if(now.length>1){now.sort((a,b)=>b.r-a.r);out.push(`⭐ ${now[0].name} is your strongest subject`)}
  return out.slice(0,5)}
 function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
@@ -105,7 +108,8 @@ function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
  h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}<tr><td colspan="2"><small>${need(r)}</small>`}).join('')||'<tr><td>No deadlines yet'}</table></div>
  <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
  [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
- btn('Search',()=>go(search),'q');btn('Backup',()=>go(backup),'q')}
+ btn('Search',()=>go(search),'q');const days=db.backupAt?Math.floor((Date.now()-db.backupAt)/864e5):null;
+ btn('Backup',()=>go(backup),'q').insertAdjacentHTML('beforeend',db.courses.length||db.notes.length||db.rem.length?` · ${days==null?'never saved':days?days+(days>1?' days':' day')+' ago':'saved today'}`:'')}
 
 let nid;
 function notes(){db.notes=db.notes.filter(x=>x.title.trim()||x.body.trim()||x.imgs?.length);save();
@@ -134,9 +138,9 @@ function noteEdit(){const x=db.notes.find(y=>y.id===nid);if(!x)return back();
  btn('Delete note',()=>ask('Delete this note?',()=>{db.notes=db.notes.filter(y=>y!==x);save();back()}),'q')}
 
 function backup(){h('Backup','<p>Keep a copy of your grades and reminders.</p><p class="err"></p>');
- btn('Save backup',async()=>{const f=new File([JSON.stringify(db)],'student-backup.json',{type:'application/json'});
-  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')err('Could not save the backup')}return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()});
+ btn('Save backup',async()=>{const done=()=>{db.backupAt=Date.now();save()},f=new File([JSON.stringify({...db,backupAt:Date.now()})],'student-backup.json',{type:'application/json'});
+  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});done()}catch(e){if(e.name!=='AbortError')err('Could not save the backup')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();done()});
  m.insertAdjacentHTML('beforeend','<h3>Restore from a file</h3><input type="file" accept=".json,application/json">');
  m.querySelector('input[type=file]').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
   if(![d.gpa,d.courses,d.rem].every(Array.isArray))throw 0;
@@ -190,9 +194,7 @@ function newCourse(then){const d=sheet(`<h3>New course</h3><input placeholder="N
   d.firstChild.style.cssText='max-height:90vh;overflow:auto';const read=quizForm(d.firstChild.querySelector('div'),'',null);
   d.querySelector('button:not(.q)').onclick=()=>{const q=read();if(typeof q==='string')return d.querySelector('.err').textContent=q;
    cid=id();const c={id:cid,name,sem,vals:{},n:{},qw:{}};['q1','q2','q3','q4'].forEach(p=>setQuiz(c,p,q));db.courses.push(c);save();d.remove();go(then)};
-  d.querySelector('button.q').onclick=()=>{cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{}});save();d.remove();go(then);if(then===edit)report()};
-  d.querySelector('button').onclick=()=>{const q=+d.querySelector('input').value;if(!(q>=1&&q<=20&&q%1===0))return d.querySelector('.err').textContent='Enter 1 to 20';
-   cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{q1:q,q2:q,q3:q,q4:q}});save();d.remove();go(then)}}}
+  d.querySelector('button.q').onclick=()=>{cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{}});save();d.remove();go(then);if(then===edit)report()};}}
 function pickCourse(then){db.courses.forEach(c=>tile('book',esc(c.name),esc(c.sem),()=>{cid=c.id;go(then)}));btn('+ New course',()=>newCourse(then))}
 function removeCourse(c,then){ask(`Delete ${c.name}? Its grades will be gone.`,()=>{db.courses=db.courses.filter(x=>x!==c);save();toast('Course deleted');then()})}
 function courses(){h('Courses',db.courses.length?'':'<p>No courses yet.</p>');
@@ -280,7 +282,7 @@ let pr;
 const bar=(v,t='')=>`<div style="background:var(--line);border-radius:8px;height:10px;margin:6px 0"><div style="width:${Math.min(100,v||0)}%;height:10px;border-radius:8px;background:var(--a)"></div></div>${t}`;
 function rows(){const out=db.courses.map(c=>{const d=data(c),q=['q1','q2','q3','q4'].map(p=>part(d,p));
   return{id:c.id,name:c.name,sem:c.sem,r:course(d.vals,d.list).current,q,s1:part(d,'q1','q2','s1','sem1'),s2:part(d,'q3','q4','s2','sem2')}});
- db.gpa.forEach(g=>g.subjects.forEach(x=>{if(!out.some(o=>o.name.toLowerCase()===x.name.toLowerCase()&&o.id))out.push({name:x.name,sem:g.sem,r:x.score,q:[]})}));
+ [...db.gpa].reverse().forEach(g=>g.subjects.forEach(x=>{if(!out.some(o=>o.name.toLowerCase()===x.name.toLowerCase()&&(o.id||o.sem===g.sem)))out.push({name:x.name,sem:g.sem,r:x.score,q:[]})}));
  return out.sort((a,b)=>(b.r??-1)-(a.r??-1))}
 const change=x=>{const v=x.q.map((v,i)=>({v,i})).filter(o=>o.v!=null);if(v.length<2)return null;const[a,b]=v.slice(-2);return{d:up(b.v)-up(a.v),from:'Q'+(a.i+1)}};
 function progress(){const l=rows(),g=l.filter(x=>x.r!=null);h('Progress','');
@@ -352,13 +354,13 @@ function timetable(){h('Timetable','');['A','B'].forEach(day=>{m.insertAdjacentH
  m.querySelectorAll('[data-d]').forEach(x=>x.onchange=()=>{db.tt[x.dataset.d][x.dataset.n]=x.value;save();toast('Saved')})}
 let A;
 function attendance(){h('Attendance','');btn('Timetable',()=>go(timetable),'q');
- const today=new Date().toLocaleDateString('en-CA');A??={date:today,day:'A',q:db.lastQ||'q1'};const rec=db.att[A.date];if(rec){A.day=rec.day;A.q=rec.q}
+ const today=new Date().toLocaleDateString('en-CA');A??={date:today,day:'A',q:db.lastQ||'q1'};const rec=db.att[A.date];if(rec&&!A.picked){A.day=rec.day;A.q=rec.q}
  m.insertAdjacentHTML('beforeend',`<input type="date" id="dt" value="${A.date}" aria-label="Date"><select id="q" aria-label="Quarter">${['q1','q2','q3','q4'].map(q=>`<option value="${q}"${q===A.q?' selected':''}>${q.toUpperCase()}</option>`).join('')}</select><div class="row">${['A','B'].map(d=>`<button class="q${d===A.day?' on':''}" data-day="${d}">${d} day</button>`).join('')}</div><div id="list"></div>`);
- $('#dt').onchange=e=>{A.date=e.target.value||today;draw()};$('#q').onchange=e=>{A.q=e.target.value};
- m.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{A.day=b.dataset.day;delete db.att[A.date];draw()});
+ $('#dt').onchange=e=>{A.date=e.target.value||today;A.picked=false;draw()};$('#q').onchange=e=>{A.q=e.target.value};
+ m.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{A.day=b.dataset.day;A.picked=true;draw()});
  const slots=rec&&rec.day===A.day?rec.marks:db.tt[A.day].filter(courseName).map(c=>({c,p:1}));
  $('#list').innerHTML=slots.map((x,n)=>`<label class="card row"><input type="checkbox" style="width:30px;min-height:30px" data-n="${n}" ${x.p?'checked':''}>${esc(courseName(x.c)||'Deleted course')}</label>`).join('')||'<p>Set up this day in Timetable first.</p>';
- if(slots.length)btn(rec?'Update attendance':'Save attendance',()=>{db.att[A.date]={day:A.day,q:A.q,marks:slots.map((x,n)=>({c:x.c,p:+m.querySelector(`[data-n="${n}"]`).checked}))};db.lastQ=A.q;save();toast('Saved');draw()});
+ if(slots.length)btn(rec?'Update attendance':'Save attendance',()=>{db.att[A.date]={day:A.day,q:A.q,marks:slots.map((x,n)=>({c:x.c,p:+m.querySelector(`[data-n="${n}"]`).checked}))};db.lastQ=A.q;A.picked=false;save();toast('Saved');draw()});
  const rows_=db.courses.map(c=>{const l=['q1','q2','q3','q4'].map(q=>[q,attend(c.id,q)]).filter(x=>x[1]);return l.length?`<tr><td>${esc(c.name)}<td>${l.map(([q,a])=>`${q.toUpperCase()}: ${+(5*a.p/a.t).toFixed(1)}/5 (${a.p} of ${a.t})`).join('<br>')}`:''}).join('');
  if(rows_)m.insertAdjacentHTML('beforeend',`<div class="card"><table>${rows_}</table></div>`)}
 
