@@ -111,6 +111,26 @@ canvas{border-radius:var(--r2)}.key{border-radius:var(--r1)}button.b{border-radi
 @media(max-width:860px){#home .hg.c3,#home .hg.c2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.hero{padding:var(--s6) var(--s1) var(--s5)}main{padding:var(--s4) var(--s3) var(--s7)}#ct small{display:none}#ct{min-width:0}.top{padding:var(--s2) var(--s3)}}
 .off{display:none!important}.circ #psim{order:2}
+
+/* Interface motion: answers a tap or shows what just appeared. */
+@media (prefers-reduced-motion:no-preference){
+:root{--ease:cubic-bezier(.2,.9,.3,1.25)}
+button{transition:transform .16s var(--ease),background-color .14s,border-color .14s,color .14s,opacity .14s}
+button.b{transition:transform .16s var(--ease),background-color .14s,border-color .14s,color .14s,opacity .14s}
+button:active:not(:disabled){transform:scale(.94);transition-duration:.05s}
+.hc:active:not(:disabled){transform:scale(.985)}
+#pop,#wt,#sm,#smo{transition:opacity .18s ease-out,transform .24s var(--ease),display .24s allow-discrete}
+#pop[hidden],#wt[hidden]{opacity:0;transform:translateY(8px) scale(.95);pointer-events:none}
+#sm[hidden]{transform:translateX(100%);pointer-events:none}
+#smo[hidden]{opacity:0;pointer-events:none}
+@starting-style{
+#pop:not([hidden]),#wt:not([hidden]){opacity:0;transform:translateY(8px) scale(.95)}
+#sm:not([hidden]){transform:translateX(100%)}
+#smo:not([hidden]){opacity:0}}
+@media(max-width:860px){#pop[hidden]{transform:translateY(40px)}@starting-style{#pop:not([hidden]){transform:translateY(40px)}}}
+#psim:not(.off),#pgr:not(.off),.pn:not(.cl)>.pb{animation:rise .22s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+}
 </style><style>
 :root,:root[data-theme]{--bg:#f2f4ef;--pane:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--soft:#e7ece4;--blue:#17734a}
 @media(prefers-color-scheme:dark){:root,:root[data-theme]{--bg:#101311;--pane:#1b201d;--ink:#edf2ee;--mute:#9aa79e;--line:#2d352f;--soft:#242b26;--blue:#4ccb8b;color-scheme:dark}}
@@ -473,8 +493,15 @@ function cdraw0(){plbl();const W=setc(CH()),A=ci.res=analyze(),s=vw.s,st=G*s,RD=
   if(poly){ctx.setLineDash([5,4]);ctx.beginPath();poly.forEach((q,i)=>{const[x,y]=gp(...q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.setLineDash([]);const[fx,fy]=gp(...poly[0]);ctx.beginPath();ctx.arc(fx,fy,6,0,7);ctx.stroke()}
   else{ctx.beginPath();ctx.arc(hx,hy,dg&&dg.hold?12:6,0,7);ctx.stroke()}}
  if(!ci.parts.length)tx('Choose a part, then click or drag here. Or load an example.',W/2,CH()/2,col('--mute'),'center',14);
- const h=chtml(A);if(out._h!==h){out.innerHTML=h;out._h=h}const chl=$('#chl');if(chl){const hh=chHTML(A);if(chl._h!==hh){chl.innerHTML=hh;chl._h=hh}}const ub=set.querySelector('[data-a="undo"]');if(ub){ub.disabled=!ci.u.length;set.querySelector('[data-a="redo"]').disabled=!ci.rd.length}$('#psim').classList.toggle('off',!ci.sim.res);if(ci.sim.res)sgdraw();updatePop()}
+ const h=chtml(A);if(out._h!==h){out.innerHTML=h;out._h=h;const k=A.msg?A.t:'ok';if(out._k!==k){out._k=k;bump(out,RISE)}}const chl=$('#chl');if(chl){const hh=chHTML(A);if(chl._h!==hh){chl.innerHTML=hh;chl._h=hh}}const ub=set.querySelector('[data-a="undo"]');if(ub){ub.disabled=!ci.u.length;set.querySelector('[data-a="redo"]').disabled=!ci.rd.length}$('#psim').classList.toggle('off',!ci.sim.res);if(ci.sim.res)sgdraw();updatePop()}
+const moves=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const bump=(el,from)=>{if(el&&moves()&&el.animate)el.animate(from,{duration:220,easing:'cubic-bezier(.2,.9,.3,1.25)'})};
+const RISE=[{opacity:.3,transform:'translateY(6px)'},{opacity:1,transform:'none'}];
+/* Most controls are rebuilt on click, so spring the replacement button. */
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=[...b.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');if(!q)return;const tab=b.dataset.a=='tab';
+ setTimeout(()=>{if(b.isConnected)return;bump(document.querySelector('button'+q),[{transform:'scale(.94)'},{transform:'none'}]);if(tab)bump(document.querySelector('#set'),RISE)},0)},true);
 function popOpen(){const p=ci.parts[ci.sel],el=$('#pop');if(!p){el.hidden=true;return}
+ if(!el.hidden&&el._p!==p)bump(el,[{opacity:.4,transform:'scale(.95)'},{opacity:1,transform:'none'}]);el._p=p;
  if(p.t=='W'){el.innerHTML='<div class="ph"><b>Wire</b><button class="x" data-p="close" aria-label="Close">×</button></div><div class="pr" id="prd"></div><div class="btns"><button class="b" data-p="del">Delete wire</button></div>';el.hidden=false;return}
  const nb=(l,k,v)=>`<label>${l}<input type="number" data-p="${k}" value="${v}" min="0.001" step="any"></label>`,ck=`<label class="ck"><input type="checkbox" data-p="id" ${p.id?'checked':''}> Ideal</label>`;
  el.innerHTML=`<div class="ph"><b>${p.nm}</b><button class="x" data-p="close" aria-label="Close">×</button></div>`+(p.t=='R'?`<label>Type<select data-p="kind"><option value="res"${p.kind=='bulb'?'':' selected'}>Resistor</option><option value="bulb"${p.kind=='bulb'?' selected':''}>Light bulb</option></select></label>`+nb(p.kind=='bulb'?'Bulb resistance (Ω)':'Resistance (Ω)','v',p.v):p.t=='C'?nb('Capacitance (µF)','v',p.v):p.t=='K'?'':p.t=='B'?nb('Voltage (V)','v',p.v)+ck+(p.id?'':nb('Internal resistance r (Ω)','r',p.r)):ck+(p.id?'':nb(p.t=='A'?'Internal resistance (Ω)':'Meter resistance (Ω)','v',p.v)))+`<div class="pr" id="prd"></div>${p.t=='R'?'<div class="pr" id="rel"></div>':''}<div class="btns">${p.t=='K'?`<button class="b" data-p="tog">${p.v?'Open switch':'Close switch'}</button>`:''}${p.t=='B'?'<button class="b" data-p="flip">Flip</button>':''}<button class="b" data-p="del">Delete</button></div>`;el.hidden=false}
@@ -520,9 +547,14 @@ function hit(m,wiresOnly){let b=-1,bd=wiresOnly?6:10;ci.parts.forEach((q,i)=>{if
  if(d<bd){bd=d;b=i}});return b}
 function bodyHit(m){let b=-1,bd=11;ci.parts.forEach((q,i)=>{if(q.t=='W')return;const[x1,y1]=gp(...q.a),[x2,y2]=gp(...q.b),dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,al=((m[0]-x1)*dx+(m[1]-y1)*dy)/L,pe=Math.abs(((m[0]-x1)*dy-(m[1]-y1)*dx)/L);if(al>=4&&al<=L-4&&pe<bd){bd=pe;b=i}});return b}
 function wireRun(w,r,len){const q=ci.parts[w],hr=q.a[1]==q.b[1],ax=hr?0:1,ln=hr?q.a[1]:q.a[0],has=new Set(ci.parts.filter(p=>p.t=='W'&&(hr?p.a[1]==p.b[1]&&p.a[1]==ln:p.a[0]==p.b[0]&&p.a[0]==ln)).map(p=>Math.min(p.a[ax],p.b[ax])));let lo=Math.min(q.a[ax],q.b[ax]),hi=lo+1;while(has.has(lo-1))lo--;while(has.has(hi))hi++;const n=Math.min(len,hi-lo),s=Math.max(lo,Math.min(hi-n,Math.round(r[ax]-n/2)));return hr?[[s,ln],[s+n,ln]]:[[ln,s],[ln,s+n]]}
-function wpathO(d,n,r){const L=d.pl[d.pl.length-1],c=d.cur;if(n[0]==c[0]&&n[1]==c[1])return;
- if(!d.dir){if(n[0]==L[0]&&n[1]==L[1]){d.cur=n;return}const hr=Math.abs(n[0]-L[0])>=Math.abs(n[1]-L[1]);d.dir=hr?'h':'v';d.cur=hr?[n[0],L[1]]:[L[0],n[1]];return}
- const hr=d.dir=='h',off=hr?Math.abs(r[1]-L[1]):Math.abs(r[0]-L[0]);if(off<1.5){d.cur=hr?[n[0],L[1]]:[L[0],n[1]];return}
+/* Forgiving corners: distances are in screen pixels, so it feels the same at any zoom.
+   TURN = sideways drift needed to bend (a bit more on long runs). Pull a new bend back to remove it. */
+const TURN=40,UNTURN=18,LOCK=16;
+function wpathO(d,n,r){const L=d.pl[d.pl.length-1],c=d.cur,px=G*vw.s,r0=rw(d.m);
+ if(!d.dir){const dx=r[0]-r0[0],dy=r[1]-r0[1],hr=Math.abs(dx)>=Math.abs(dy);d.cur=hr?[n[0],L[1]]:[L[0],n[1]];if(Math.hypot(dx,dy)*px>=LOCK)d.dir=hr?'h':'v';return}
+ const hr=d.dir=='h',i=hr?0:1,j=1-i,along=Math.abs(r[i]-L[i])*px,off=Math.abs(r[j]-(d.pl.length>1?L[j]:r0[j]))*px;
+ if(d.pl.length>1&&along<UNTURN){d.pl.pop();const P=d.pl[d.pl.length-1];d.dir=hr?'v':'h';d.cur=hr?[P[0],n[1]]:[n[0],P[1]];return}
+ if(off<TURN+Math.min(24,along*.08)){d.cur=hr?[n[0],L[1]]:[L[0],n[1]];return}
  if(c[0]!=L[0]||c[1]!=L[1])d.pl.push(c);const L2=d.pl[d.pl.length-1];d.dir=hr?'v':'h';d.cur=hr?[L2[0],n[1]]:[n[0],L2[1]]}
 /* Diagonal mode: same idea as above (lock a direction, turn a corner when the cursor strays off the line),
    but the direction can be horizontal, vertical or either 45 degree diagonal. Only active when Diagonal is on. */
