@@ -130,6 +130,14 @@ button:active:not(:disabled){transform:scale(.94);transition-duration:.05s}
 @media(max-width:860px){#pop[hidden]{transform:translateY(40px)}@starting-style{#pop:not([hidden]){transform:translateY(40px)}}}
 #psim:not(.off),#pgr:not(.off),.pn:not(.cl)>.pb{animation:rise .22s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
+#home .hero>*,#home .sh,#home .hc{animation:rise .4s ease-out backwards}
+#home .hero>:nth-child(2),#home .hc:nth-child(2){animation-delay:60ms}
+#home .hero>:nth-child(3),#home .hc:nth-child(3){animation-delay:120ms}
+.hc{transition:transform .2s var(--ease),border-color .14s}
+.hc .op{transition:translate .2s var(--ease)}
+@media(hover:hover){.hc:hover{transform:translateY(-4px)}.hc:hover .op{translate:4px 0}}
+#topic .hdr,#topic .ws,#topic .bt{animation:appear .3s ease-out}
+@keyframes appear{from{opacity:0}}
 }
 </style><style>
 :root,:root[data-theme]{--bg:#f2f4ef;--pane:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--soft:#e7ece4;--blue:#17734a}

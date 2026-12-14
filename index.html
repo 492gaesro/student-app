@@ -18,6 +18,27 @@ main,nav,.sheet>div{max-width:480px;margin:auto}
 main{animation:in .28s ease-out}
 @keyframes in{from{opacity:0;transform:translateX(24px)}}
 @keyframes up{from{transform:translateY(100%)}}
+/* cards arrive one after another; "backwards" leaves press feedback working afterwards */
+main>*,.grid>*{animation:rise .34s cubic-bezier(.2,.9,.3,1.15) backwards}
+@keyframes rise{from{opacity:0;translate:0 14px}}
+main>:nth-child(2),.grid>:nth-child(2){animation-delay:40ms}main>:nth-child(3),.grid>:nth-child(3){animation-delay:80ms}
+main>:nth-child(4),.grid>:nth-child(4){animation-delay:120ms}main>:nth-child(5),.grid>:nth-child(5){animation-delay:160ms}
+main>:nth-child(n+6),.grid>:nth-child(n+6){animation-delay:200ms}
+main[data-back]{animation-name:inback}
+@keyframes inback{from{opacity:0;transform:translateX(-24px)}}
+button{transition:transform .18s cubic-bezier(.2,.9,.3,1.4),background-color .15s,border-color .15s}
+.sheet{animation:fade .2s ease-out}
+@keyframes fade{from{opacity:0}}
+.sheet.bye{opacity:0;pointer-events:none;transition:opacity .2s}
+.sheet.bye>div{transform:translateY(100%);transition:transform .2s ease-in}
+.toast{animation:drop .25s ease-out,leave .25s 1.55s forwards}
+@keyframes drop{from{opacity:0;translate:0 -14px}}
+@keyframes leave{to{opacity:0;translate:0 -14px}}
+.fill{animation:grow .6s ease-out backwards}
+@keyframes grow{from{width:0}}
+polyline{stroke-dasharray:1;animation:line .8s ease-out}
+@keyframes line{from{stroke-dashoffset:1}}
+details[open]>:not(summary){animation:rise .25s ease-out}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 h1{font-size:30px;margin:8px 0 16px}h3{color:var(--mute)}
 textarea{min-height:55vh;width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;line-height:1.5}
@@ -61,11 +82,11 @@ db.notes??=[];db.att??={};db.tt??={A:[],B:[]};db.archive??=[];
 const save=()=>{try{localStorage.setItem('student',JSON.stringify(db))}catch(e){alert('Could not save')}};
 const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function go(f){if(view===home)er=null;if(view&&view!==f)stack.push(view);view=f;draw()}
+function go(f){delete m.dataset.back;if(view===home)er=null;if(view&&view!==f)stack.push(view);view=f;draw()}
 // reminders remove themselves 24 hours after their time
 function prune(){const n=db.rem.length;db.rem=db.rem.filter(r=>Date.now()-new Date(r.when)<864e5);if(db.rem.length<n)save()}
 function draw(){m.innerHTML='';prune();m.style.animation='none';m.offsetHeight;m.style.animation='';$('nav').style.display=view===home?'none':'flex';view();scrollTo(0,0)}
-function back(){view=stack.pop()||home;draw()}
+function back(){m.dataset.back=1;view=stack.pop()||home;draw()}
 const h=(t,x)=>m.innerHTML=`<h1>${t}</h1>${x}`;
 const err=t=>$('.err').textContent=t;
 const btn=(t,f,c='')=>{const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=f;m.append(b);return b};
@@ -92,7 +113,7 @@ const two=p=>p==null?'–':`${f1(p)}  ${grade(p).letter}  ${grade(p).gpa.toFixed
 const PATHS={atom:'M12 11v2M3 12c0-5 18-5 18 0s-18 5-18 0M7.5 4c4-2.5 13 13 9 16S3.500 6.500 7.500 4M16.500 4c-4-2.500-13 13-9 16S20.500 6.500 16.500 4',note:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bell:'M6 17V10a6 6 0 0112 0v7l2 1H4zM10 21h4',calc:'M5 3h14v18H5zM8 7h8M8 12h1M15 12h1M8 16h1M15 16h1',book:'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',target:'M12 3a9 9 0 100 18 9 9 0 000-18M12 8a4 4 0 100 8 4 4 0 000-8',save:'M6 3h12v18l-6-4-6 4z',chart:'M4 20V4M4 20h16M7 15l4-5 3 3 5-7'};
 const icon=k=>`<svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${PATHS[k]}"/></svg>`;
 const tile=(k,t,sub,f)=>{const b=btn('',f,'q row');b.innerHTML=icon(k)+`<span>${t}${sub?`<small>${sub}</small>`:''}</span>`;return b};
-function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
+function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.remove=()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return Element.prototype.remove.call(d);d.classList.add('bye');d.inert=true;setTimeout(()=>Element.prototype.remove.call(d),210)};d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
 function ask(t,yes,label='Delete'){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">${label}</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),1800)}
 function news(){const out=[],now=[];
@@ -277,9 +298,9 @@ function saved(){h('Saved','');
    row.append(open,d);m.append(row)})})}
 
 function chart(name,pts,max){const n=pts.length,xy=pts.map((p,i)=>[n>1?10+i*280/(n-1):150,90-p[1]/max*80]);
- return`<div class="card"><b>${esc(name)}</b><svg width="100%" viewBox="0 0 300 110" style="color:var(--a)"><polyline fill="none" stroke="currentColor" stroke-width="3" points="${xy.join(' ')}"/>${xy.map((c,i)=>`<circle cx="${c[0]}" cy="${c[1]}" r="4" fill="currentColor"/><text x="${c[0]}" y="106" text-anchor="middle" font-size="10" fill="currentColor">${+pts[i][1].toFixed(2)}</text>`).join('')}</svg><small>${esc(pts.map(p=>p[0]).join(', '))}</small></div>`}
+ return`<div class="card"><b>${esc(name)}</b><svg width="100%" viewBox="0 0 300 110" style="color:var(--a)"><polyline pathLength="1" fill="none" stroke="currentColor" stroke-width="3" points="${xy.join(' ')}"/>${xy.map((c,i)=>`<circle cx="${c[0]}" cy="${c[1]}" r="4" fill="currentColor"/><text x="${c[0]}" y="106" text-anchor="middle" font-size="10" fill="currentColor">${+pts[i][1].toFixed(2)}</text>`).join('')}</svg><small>${esc(pts.map(p=>p[0]).join(', '))}</small></div>`}
 let pr;
-const bar=(v,t='')=>`<div style="background:var(--line);border-radius:8px;height:10px;margin:6px 0"><div style="width:${Math.min(100,v||0)}%;height:10px;border-radius:8px;background:var(--a)"></div></div>${t}`;
+const bar=(v,t='')=>`<div style="background:var(--line);border-radius:8px;height:10px;margin:6px 0"><div class="fill" style="width:${Math.min(100,v||0)}%;height:10px;border-radius:8px;background:var(--a)"></div></div>${t}`;
 function rows(){const out=db.courses.map(c=>{const d=data(c),q=['q1','q2','q3','q4'].map(p=>part(d,p));
   return{id:c.id,name:c.name,sem:c.sem,r:course(d.vals,d.list).current,q,s1:part(d,'q1','q2','s1','sem1'),s2:part(d,'q3','q4','s2','sem2')}});
  [...db.gpa].reverse().forEach(g=>g.subjects.forEach(x=>{if(!out.some(o=>o.name.toLowerCase()===x.name.toLowerCase()&&(o.id||o.sem===g.sem)))out.push({name:x.name,sem:g.sem,r:x.score,q:[]})}));
