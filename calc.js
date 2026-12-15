@@ -17,6 +17,7 @@ function items(n={},qw={}){const out=[];
   return out;
 }
 const ITEMS=items();
+const SCOPES={q1:['q1'],q2:['q2'],q3:['q3'],q4:['q4'],s1:['q1','q2','s1'],s2:['q3','q4','s2'],year:['q1','q2','s1','q3','q4','s2']};
 const grade=pct=>{const r=Math.ceil(pct-1e-6),g=SCALE.find(s=>r>=s[0])||SCALE[SCALE.length-1];return{letter:g[1],gpa:g[2]}};
 const filled=v=>v&&v.s!==''&&v.s!=null;
 const ratio=v=>Number(v.s)/Number(v.m||100);
@@ -64,4 +65,4 @@ function overall(subjects){
   const total=subjects.reduce((a,s)=>a+Number(s.score),0);
   return{total,max:n*100,pct:total/n,gpa:subjects.reduce((a,s)=>a+grade(s.score).gpa,0)/n};
 }
-if(typeof module!=='undefined') module.exports={SCALE,ITEMS,items,grade,course,plan,overall,valid};
+if(typeof module!=='undefined') module.exports={SCOPES,SCALE,ITEMS,items,grade,course,plan,overall,valid};
