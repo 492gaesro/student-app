@@ -12,6 +12,9 @@
 <style>
 :root{color-scheme:light dark;--bg:#f2f4ef;--card:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--a:#17734a;--on:#fff;--hi:#f2a93b}
 @media(prefers-color-scheme:dark){:root{--bg:#101311;--card:#1b201d;--ink:#edf2ee;--mute:#9aa79e;--line:#2d352f;--a:#4ccb8b;--on:#08130d}}
+:root[data-theme=light]{color-scheme:light;--bg:#f2f4ef;--card:#fff;--ink:#18221c;--mute:#66736a;--line:#dde3da;--a:#17734a;--on:#fff}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101311;--card:#1b201d;--ink:#edf2ee;--mute:#9aa79e;--line:#2d352f;--a:#4ccb8b;--on:#08130d}
+:root[data-size=large] body{zoom:1.12}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px ui-rounded,-apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px 120px}
 main,nav,.sheet>div{max-width:480px;margin:auto}
@@ -40,6 +43,8 @@ polyline{stroke-dasharray:1;animation:line .8s ease-out}
 @keyframes line{from{stroke-dashoffset:1}}
 details[open]>:not(summary){animation:rise .25s ease-out}
 label.row.card{margin:8px 0}
+.stp{display:flex;gap:6px;margin:0 0 6px}.stp i{flex:1;height:5px;border-radius:3px;background:var(--line)}.stp i.on{background:var(--a)}
+.gpacard{cursor:pointer}
 .big{animation:pop .5s cubic-bezier(.2,.9,.3,1.4) .1s backwards}
 @keyframes pop{from{opacity:0;scale:.7}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -68,7 +73,10 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);padding:8px 16px
 progress{width:100%;accent-color:var(--a)}
 .sheet{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;z-index:2}
 .sheet>div{width:100%;background:var(--bg);border-radius:24px 24px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 16px);animation:up .25s ease-out}
-.toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 20px;border-radius:30px;z-index:3;animation:in .25s}
+.toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 20px;border-radius:30px;z-index:3}
+.toast.undo{top:auto;bottom:calc(env(safe-area-inset-bottom) + 20px);display:flex;gap:16px;align-items:center;animation:drop .25s ease-out,leave .3s 6.7s forwards}
+.toast.undo button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:0;width:auto;padding:4px 6px;margin:0}
+mark{background:#6fcf9744;color:inherit;border-radius:3px;padding:0 1px}
 input:not([type=checkbox]):not([type=file]),select{height:52px;min-width:0;max-width:100%}
 input[type=datetime-local],input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;line-height:50px}
 input::-webkit-date-and-time-value{text-align:left;margin:0}
@@ -78,10 +86,11 @@ input::-webkit-date-and-time-value{text-align:left;margin:0}
 <main id="m"></main>
 <nav><button class="q" onclick="back()">Back</button><button class="q" onclick="stack=[];go(home)">Home</button></nav>
 <script src="calc.js"></script>
+<script src="coach.js"></script>
 <script>
 let db={gpa:[],courses:[],rem:[]},stack=[],view;
 try{db=JSON.parse(localStorage.getItem('student'))||db}catch(e){}
-db.notes??=[];db.att??={};db.tt??={A:[],B:[]};db.archive??=[];db.opt??={gpa:'year',final:true,years:null};
+db.notes??=[];db.att??={};db.tt??={A:[],B:[]};db.archive??=[];db.opt??={gpa:'year',final:true,years:null};db.courses=db.courses.filter(c=>!c.demo);applyUi();
 const save=()=>{try{localStorage.setItem('student',JSON.stringify(db))}catch(e){alert('Could not save')}};
 const $=s=>document.querySelector(s),m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -118,6 +127,13 @@ const icon=k=>`<svg class="ic" width="34" height="34" viewBox="0 0 24 24" fill="
 const tile=(k,t,sub,f)=>{const b=btn('',f,'q row');b.innerHTML=icon(k)+`<span>${t}${sub?`<small>${sub}</small>`:''}</span>`;return b};
 function sheet(html){const d=document.createElement('div');d.className='sheet';d.innerHTML=`<div>${html}</div>`;d.remove=()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return Element.prototype.remove.call(d);d.classList.add('bye');d.inert=true;setTimeout(()=>Element.prototype.remove.call(d),210)};d.onclick=e=>{if(e.target===d)d.remove()};document.body.append(d);return d}
 function ask(t,yes,label='Delete'){const d=sheet(`<h3>${esc(t)}</h3><button class="amber">${label}</button><button class="q">Cancel</button>`),[y,n]=d.querySelectorAll('button');y.onclick=()=>{d.remove();yes()};n.onclick=()=>d.remove()}
+/* Run a delete, then offer Undo for a few seconds. Undo only puts back the parts of the data that this action changed. */
+function undoable(msg,fn){const keys=Object.keys(db),before=Object.fromEntries(keys.map(k=>[k,JSON.stringify(db[k])]));fn();save();
+ const changed=Object.keys(db).filter(k=>JSON.stringify(db[k])!==before[k]);
+ document.querySelectorAll('.toast.undo').forEach(x=>x.remove());
+ const d=document.createElement('div');d.className='toast undo';d.innerHTML=`<span>${esc(msg)}</span><button>Undo</button>`;
+ d.querySelector('button').onclick=()=>{changed.forEach(k=>{before[k]===undefined?delete db[k]:db[k]=JSON.parse(before[k])});save();d.remove();draw();toast('Restored')};
+ document.body.append(d);setTimeout(()=>d.remove(),7000)}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),1800)}
 function news(){const out=[],now=[];
  db.courses.forEach(c=>{const d=data(c),name=esc(c.name),r=course(d.vals,d.list).current;if(r==null)return;now.push({name,r});
@@ -129,10 +145,10 @@ function news(){const out=[],now=[];
  return out.slice(0,5)}
 function home(){const n=news(),day=d=>new Date(d).setHours(0,0,0,0);
  const up=db.rem.filter(x=>new Date(x.when)>new Date()).sort((a,b)=>a.when.localeCompare(b.when)).slice(0,3);
- h('Student',`<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}<tr><td colspan="2"><small>${need(r)}</small>`}).join('')||'<tr><td>No deadlines yet'}</table></div>
+ h('Student',`${db.tourDone||db.tourSkip?'':'<div class="card" id="tourcard"><b>New here?</b><p>Take a one-minute tour. I point at buttons and you tap them.</p></div>'}<div class="card"><b>Coming up</b><table>${up.map(r=>{const d=Math.round((day(r.when)-day(Date.now()))/864e5);return`<tr><td>${esc(r.title)}<td>${d===0?'Today':d===1?'Tomorrow':`In ${d} days`}<tr><td colspan="2"><small>${need(r)}</small>`}).join('')||'<tr><td>No deadlines yet'}</table></div>
  <div class="card"><b>Grade news</b>${n.map(x=>`<p>${x}</p>`).join('')||'<p>Add course grades to see news.</p>'}</div><div class="grid"></div>`);
  [['cap','GPA',gpaMenu],['bell','Reminders',reminders],['note','Notes',notes],['atom','Simulator',()=>location.href='simulator.html']].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;if(k==='atom')b.onclick=f;$('.grid').append(b)});
- btn('Search',()=>go(search),'q');const days=db.backupAt?Math.floor((Date.now()-db.backupAt)/864e5):null;
+ const tc=$('#tourcard');if(tc)tc.append(btn('Start the tour',()=>tour('app'),'amber'),btn('Not now',()=>{db.tourSkip=1;save();draw()},'q'));m.insertAdjacentHTML('beforeend','<div class="grid" id="g2"></div>');[['Search',search],['Guide',guide]].forEach(([t,f])=>$('#g2').append(btn(t,()=>go(f),'q')));const days=db.backupAt?Math.floor((Date.now()-db.backupAt)/864e5):null;
  btn('Backup',()=>go(backup),'q').insertAdjacentHTML('beforeend',db.courses.length||db.notes.length||db.rem.length?` · ${days==null?'never saved':days?days+(days>1?' days':' day')+' ago':'saved today'}`:'')}
 
 let nid;
@@ -159,16 +175,19 @@ function noteEdit(){const x=db.notes.find(y=>y.id===nid);if(!x)return back();
  btn('Paste screenshot',async()=>{try{for(const it of await navigator.clipboard.read()){const type=it.types.find(t=>t.startsWith('image/'));if(type)return addPic(await it.getType(type))}toast('No picture copied')}catch(e){toast('Could not paste. Try Upload')}});
  const up=document.createElement('input');up.type='file';up.accept='image/*';up.multiple=true;up.hidden=true;up.onchange=async()=>{for(const f of up.files)await addPic(f)};m.append(up);
  btn('Upload picture',()=>up.click(),'q');
- btn('Delete note',()=>ask('Delete this note?',()=>{db.notes=db.notes.filter(y=>y!==x);save();back()}),'q')}
+ btn('Delete note',()=>ask('Delete this note?',()=>{undoable('Note deleted',()=>{db.notes=db.notes.filter(y=>y!==x)});back()}),'q')}
 
-function backup(){h('Backup','<p>Keep a copy of your grades and reminders.</p><p class="err"></p>');
- btn('Save backup',async()=>{const done=()=>{db.backupAt=Date.now();save()},f=new File([JSON.stringify({...db,backupAt:Date.now()})],'student-backup.json',{type:'application/json'});
+function backup(){const n=(k,w)=>`${k} ${w}${k==1?'':'s'}`,sum=x=>[n(x.courses.length,'course'),n((x.notes||[]).length,'note'),n(x.rem.length,'reminder'),...(x.archive?.length?[n(x.archive.length,'archived year')]:[])].join(', '),
+ days=db.backupAt?Math.floor((Date.now()-db.backupAt)/864e5):null;
+ h('Backup',`<div class="card">On this device<br><b>${sum(db)}</b><br>${db.backupAt?'Last backup '+new Date(db.backupAt).toLocaleDateString()+(days?` (${n(days,'day')} ago)`:' (today)'):'Never backed up'}</div><p>Saves your courses, grades, notes and reminders to a file. Keep it somewhere safe, like Files or email, so you can restore it on a new phone or after clearing your browser.</p><p class="err"></p>`);
+ btn('Save backup',async()=>{const t=Date.now(),done=()=>{db.backupAt=t;save();draw()},f=new File([JSON.stringify({...db,backupAt:t})],`student-backup-${new Date(t).toISOString().slice(0,10)}.json`,{type:'application/json'});
   if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});done()}catch(e){if(e.name!=='AbortError')err('Could not save the backup')}return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();done()});
- m.insertAdjacentHTML('beforeend','<h3>Restore from a file</h3><input type="file" accept=".json,application/json">');
+ m.insertAdjacentHTML('beforeend','<h3>Restore from a file</h3><p>You will see what is inside before anything changes, and your current data is kept so you can go back.</p><input type="file" accept=".json,application/json">');
  m.querySelector('input[type=file]').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
-  if(![d.gpa,d.courses,d.rem].every(Array.isArray))throw 0;
-  ask('Replace everything with this backup?',()=>{db=d;save();location.reload()},'Replace')}catch(x){err('That is not a Student backup file')}}}
+  if(![d.gpa,d.courses,d.rem].every(Array.isArray))throw 0;d.notes??=[];
+  ask(`This backup has ${sum(d)}${d.backupAt?', saved '+new Date(d.backupAt).toLocaleDateString():''}. Replace what is on this device?`,()=>{try{localStorage.setItem('student-prev',JSON.stringify(db))}catch(x){}db=d;save();location.reload()},'Replace')}catch(x){err('That is not a Student backup file')}};
+ if((()=>{try{return localStorage.getItem('student-prev')}catch(e){return null}})())btn('Undo last restore',()=>ask('Go back to what you had before the last restore?',()=>{localStorage.setItem('student',localStorage.getItem('student-prev'));localStorage.removeItem('student-prev');location.reload()},'Go back'),'q')}
 
 function myGpa(){h('GPA from courses','');
  const l=db.courses.map(c=>({c,r:yr(c)})).filter(x=>x.r!=null);
@@ -176,14 +195,48 @@ function myGpa(){h('GPA from courses','');
  const cn=db.opt.gpa==='cum'&&cumNow();if(cn)m.insertAdjacentHTML('beforeend',`<div class="card">Cumulative GPA<div class="big">${cn.g.toFixed(2)}</div>${cn.n} courses, all chosen years</div>`);
  [...new Set(l.map(x=>x.c.sem))].sort().forEach(sem=>{const g=l.filter(x=>x.c.sem===sem);
   m.insertAdjacentHTML('beforeend',`<div class="card">${esc(sem)}<div class="big">${(g.reduce((a,x)=>a+grade(x.r).gpa,0)/g.length).toFixed(2)}</div><table>${g.map(x=>`<tr><td>${esc(x.c.name)}<td>${f1(x.r)}<td>${grade(x.r).letter}`).join('')}</table></div>`)})}
+/* Guided tours: the demo course is added for the tour and removed when it ends. */
+const $$=(sel,t)=>[...document.querySelectorAll(sel)].find(b=>b.textContent.replace(/\s+/g,' ').trim().toLowerCase().startsWith(t.toLowerCase()));
+const demoOn=()=>{if(db.courses.some(c=>c.id==='demo-tut'))return;const c={id:'demo-tut',name:'Demo Physics',sem:SEM,vals:{},n:{},qw:{},demo:1};db.courses.push(c);data(c).list.forEach(i=>{if(i.part!=='bh'&&(i.period==='q1'||i.period==='q2'))c.vals[i.key]={s:i.period==='q1'?97:98,m:100}});save()};
+const tapB=(sel,t,text,fresh)=>({find:()=>$$(sel,t),tap:1,text,fresh});
+const PLAN=()=>[tapB('main button','GPA','Open GPA. Your grades live here.'),tapB('main button','Target planner','Tap Target planner. It works out the score you need.'),
+ tapB('main button','Demo Physics','Step 1: pick a course.'),tapB('main button','S1','Step 2: what are you aiming for? Tap S1, the whole first semester.'),
+ tapB('main button','A+','Step 3: the grade you want. Tap A+.'),tapB('main button','S1 exam','Step 4: what do you want to find out? Tap S1 exam to get the score you need on it.'),
+ tapB('main button','Continue','Tap Continue.'),tapB('main button','Continue','Optional: you could type grades you expect here. Skip it, tap Continue.'),tapB('main button','Next','What is the exam out of? 100 is fine. Tap Next.'),
+ {find:()=>$('.big'),text:'That is your answer: the score you need on the S1 exam. Ask the same way for any quarter, semester or the full year.',next:'Next'}];
+const TOURS={plan:()=>[{text:'This tour teaches the target planner. It uses a demo course that disappears afterwards.',next:'Start'},...PLAN()],
+ app:()=>[{text:'Welcome! I point at buttons and you tap them. It takes about a minute. I added a demo course that disappears at the end.',next:'Let’s go'},
+  tapB('main button','GPA','Tap GPA. Everything about your grades lives here.'),
+  {find:()=>$('.gpacard'),text:'This is your GPA this year. Tap it any time for the full breakdown.',next:'Next'},
+  tapB('main button','Courses','Tap Courses to see every course and its grade.'),tapB('main button','Demo Physics','Each course shows its grade. Tap the demo course to open it.'),
+  {find:()=>$('.grid'),text:'Q1 to Q4 and the semester exams. Tap one to enter scores. Its grade shows right on the button.',next:'Next'},
+  tapB('nav button','Home','Home takes you back from anywhere. Tap it.',false),...PLAN(),
+  tapB('nav button','Home','Back to Home.',false),tapB('main button','Search','Tap Search. It finds courses, notes, reminders and any page.'),
+  {find:()=>$('input[type=search]'),text:'Type anything here. Try “plan”. Results appear as you type.',next:'Next'},tapB('nav button','Home','Back to Home.',false),
+  {find:()=>$$('main button','Backup'),text:'Backup saves everything to a file you can restore on any device. Do it now and then.',next:'Next'},
+  {find:()=>$$('main button','Guide'),text:'You can replay any tour from Guide.',next:'Finish'}]};
+function tour(k){demoOn();stack=[];go(home);setTimeout(()=>Coach.start(TOURS[k](),{onEnd:()=>{db.courses=db.courses.filter(c=>!c.demo);db.tourDone=1;save();stack=[];go(home)}}),400)}
+/* Small comforts: Enter submits, number boxes select on focus, swipe from the left edge goes back. */
+function applyUi(){document.documentElement.dataset.theme=db.opt.theme||'';document.documentElement.dataset.size=db.opt.size||''}
+addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||e.isComposing||e.defaultPrevented||t.tagName!=='INPUT'||['file','search','checkbox','radio'].includes(t.type))return;
+ const sh=document.querySelector('.sheet'),b=sh?sh.querySelector('button:not(.x)'):[...m.querySelectorAll('button')].reverse().find(b=>b.classList.contains('amber')||/^(Next|Continue|Save|Add|Done|Go)\b/i.test(b.textContent.trim()));if(b){e.preventDefault();b.click()}});
+addEventListener('focusin',e=>{const t=e.target;if(t.tagName==='INPUT'&&t.type==='number')setTimeout(()=>{try{t.select()}catch(x){}},0)});
+{let sx=null,sy=0;addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX<26?t.clientX:null;sy=t.clientY},{passive:true});
+ addEventListener('touchend',e=>{if(sx==null||document.querySelector('.sheet,#coach'))return;const t=e.changedTouches[0];if(t.clientX-sx>80&&Math.abs(t.clientY-sy)<60&&view!==home){sx=null;back()}},{passive:true})}
+function settings(){h('Settings','<h3>Theme</h3><div class="grid g1" style="grid-template-columns:repeat(3,1fr)"></div><h3>Text size</h3><div class="grid g2"></div>');
+ const pick=(sel,t,on,f)=>{const b=btn(t,()=>{f();save();applyUi();draw()},on?'q on':'q');b.style.minHeight='56px';$(sel).append(b)};
+ [['','Auto'],['light','Light'],['dark','Dark']].forEach(([v,t])=>pick('.g1',t,(db.opt.theme||'')===v,()=>db.opt.theme=v));
+ [['','Normal'],['large','Large']].forEach(([v,t])=>pick('.g2',t,(db.opt.size||'')===v,()=>db.opt.size=v))}
+function guide(){h('Guide & settings','<p>Short tours that show you each button. You tap along.</p>');
+ tile('cap','Full tour','About a minute',()=>tour('app'));tile('target','Target planner tour','Find the score you need',()=>tour('plan'));tile('calc','Settings','Theme and text size',()=>go(settings));
+ m.insertAdjacentHTML('beforeend','<details class="card"><summary>Quick tips</summary><p>Tap a course, then a quarter, to enter scores.</p><p>After a delete you get 7 seconds to tap Undo.</p><p>Back up from Home now and then.</p><p>Install it: Share, then Add to Home Screen.</p></details>')}
 function gpaMenu(){h('GPA','');
- tile('cap','My GPA','From your courses',()=>go(myGpa));tile('cap','Cumulative GPA','All years, archived too',()=>go(cumGpa));tile('save','GPA options','What is shown and counted',()=>go(gpaOptions));
- tile('calc','GPA Calculator','All your subjects',()=>{cur=null;go(count)});
- tile('book','Courses','Grades, add or delete',()=>go(courses));
- tile('target','Target Planner','What do I need?',()=>go(planner));
- tile('cap','Attendance','Mark today’s classes',()=>{A=null;go(attendance)});
- tile('note','Share report','All grades in one picture',()=>go(shareReport));
- tile('save','Saved','',()=>go(saved));tile('chart','Progress','',()=>go(progress));tile('chart','Semesters & year','Q1–Q4, S1, S2 and the year',()=>go(yearView))}
+ const cn=db.opt.gpa==='cum'&&cumNow(),l=db.courses.map(yr).filter(v=>v!=null),gp=cn?cn.g:l.length?l.reduce((a,v)=>a+grade(v).gpa,0)/l.length:null;
+ m.insertAdjacentHTML('beforeend',`<div class="card gpacard" role="button" tabindex="0">${cn?'Cumulative GPA':'GPA this year'}<div class="big">${gp==null?'–':gp.toFixed(2)}</div><small>${l.length?'Tap for the full breakdown':'Add a course to see your GPA'}</small></div><div class="grid"></div>`);
+ $('.gpacard').onclick=()=>go(myGpa);
+ [['book','Courses',courses],['target','Target planner',planner],['chart','Semesters & year',yearView],['chart','Progress',progress]].forEach(([k,t,f])=>{const b=btn('',()=>go(f),'q');b.innerHTML=icon(k)+t;b.style.minHeight='72px';$('.grid').append(b)});
+ m.insertAdjacentHTML('beforeend','<details class="card"><summary>More tools</summary><div id="more"></div></details>');
+ [['calc','GPA calculator','Type grades for any subjects',()=>{cur=null;go(count)}],['cap','Cumulative GPA','All years, archived too',()=>go(cumGpa)],['cap','Attendance','Mark today’s classes',()=>{A=null;go(attendance)}],['note','Share report','All grades in one picture',()=>go(shareReport)],['save','Saved','',()=>go(saved)],['save','GPA options','What is shown and counted',()=>go(gpaOptions)]].forEach(([k,t,s,f])=>$('#more').append(tile(k,t,s,f)))}
 
 let cur,at=0;
 function count(){h('How many subjects?',`<input id="n" type="number" inputmode="numeric" min="1" max="20"><input id="s" value="${SEM}" aria-label="Semester"><p class="err"></p>`);
@@ -221,7 +274,7 @@ function newCourse(then){const d=sheet(`<h3>New course</h3><input placeholder="N
    cid=id();const c={id:cid,name,sem,vals:{},n:{},qw:{}};['q1','q2','q3','q4'].forEach(p=>setQuiz(c,p,q));db.courses.push(c);save();d.remove();go(then)};
   d.querySelector('button.q').onclick=()=>{cid=id();db.courses.push({id:cid,name,sem,vals:{},n:{}});save();d.remove();go(then);if(then===edit)report()};}}
 function pickCourse(then){db.courses.forEach(c=>tile('book',esc(c.name),esc(c.sem),()=>{cid=c.id;go(then)}));btn('+ New course',()=>newCourse(then))}
-function removeCourse(c,then){ask(`Delete ${c.name}? Its grades will be gone.`,()=>{db.courses=db.courses.filter(x=>x!==c);save();toast('Course deleted');then()})}
+function removeCourse(c,then){ask(`Delete ${c.name}? Its grades will be gone.`,()=>{undoable('Course deleted',()=>{db.courses=db.courses.filter(x=>x!==c)});then()})}
 function courses(){h('Courses',db.courses.length?'':'<p>No courses yet.</p>');
  db.courses.forEach(c=>{const d=data(c),r=course(d.vals,d.list).current,card=document.createElement('div');card.className='card row';
   const open=btn('',()=>{cid=c.id;go(edit)},'q');open.style.cssText='flex:1;text-align:left;border:0;padding:0';
@@ -274,19 +327,24 @@ function edit(){const c=course_(),d=data(c),r=course(d.vals,d.list);
  btn('Delete course',()=>removeCourse(c,back),'q').style.color='#d8434e'}
 
 let T;
+const stp=(n,t)=>`<div class="stp">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div><p>${t}</p>`;
 const GN={q1:'Q1',q2:'Q2',q3:'Q3',q4:'Q4',s1:'S1',s2:'S2',year:'the full year'},SEMP={sem1:['q1','q2','s1'],sem2:['q3','q4','s2']};
 // what-ifs (T.known, T.kv) sit on top of the saved course without changing it
 const ctx=()=>{const c0=course_(),c={...c0,set:{...(T.ignore?{}:c0.set),...T.known},vals:{...c0.vals,...T.kv}};return{c,d:data(c)}};
 const inScope=i=>SCOPES[T.scope].includes(i.period)||(i.period==='sem1'&&['s1','year'].includes(T.scope))||(i.period==='sem2'&&['s2','year'].includes(T.scope));
 const cands=d=>d.list.filter(i=>inScope(i)&&i.part!=='bh'&&i.part!=='all');
-function planner(){h('Target planner','<p>Pick a course.</p>');pickCourse(pickGoal)}
-function pickGoal(){T={keys:[],known:{},kv:{},max:{}};h('Which grade?','<p>Pick the grade you want to reach.</p><div class="grid"></div>');
+function planner(){h('Target planner',stp(1,'Which course?'));
+ const rq=(db.recentQ||[]).filter(q=>db.courses.some(c=>c.id===q.c));
+ if(rq.length){m.insertAdjacentHTML('beforeend','<h3>Ask again</h3>');rq.forEach(q=>{const b=btn('↺ '+q.l,()=>{cid=q.c;T={keys:q.k,known:q.kn||{},kv:q.kv||{},max:q.mx||{},scope:q.s,target:q.t};go(answer)},'q');b.style.textAlign='left'});m.insertAdjacentHTML('beforeend','<h3>Or ask something new</h3>')}
+ pickCourse(pickGoal)}
+function pickGoal(){T={keys:[],known:{},kv:{},max:{}};h('What are you aiming for?',stp(2,'Pick a quarter, a semester or the whole year.')+'<div class="grid"></div>');
  [['q1','Q1','Quarter 1'],['q2','Q2','Quarter 2'],['s1','S1','Semester 1 total'],['q3','Q3','Quarter 3'],['q4','Q4','Quarter 4'],['s2','S2','Semester 2 total'],['year','Full year','Both semesters']].forEach(([k,l,x])=>{const b=btn('',()=>{T.scope=k;go(pickTarget)},'q');b.innerHTML=`${l}<small>${x}</small>`;b.style.minHeight='72px';if(k==='year')b.style.gridColumn='1/-1';$('.grid').append(b)})}
-function pickTarget(){h(`Grade in ${GN[T.scope]}`,'<div class="grid"></div><h3>Or type a percent</h3><input id="cp" type="number" inputmode="decimal" placeholder="e.g. 95"><p class="err"></p>');
- SCALE.filter(x=>x[0]).forEach(([min,letter])=>{const b=btn(`${letter}  ${min}%`,()=>{T.target=min;go(pickItems)},'q');b.style.minHeight='56px';$('.grid').append(b)});
- btn('Use this percent',()=>{const v=+$('#cp').value;if(!(v>0&&v<=100))return err('Enter 1 to 100');T.target=v;go(pickItems)},'amber')}
+function pickTarget(){h(`Grade in ${GN[T.scope]}`,stp(3,'Type the percent you want, like 94 or 100, or pick a letter.')+'<div class="row card" style="gap:10px"><input id="cp" type="number" inputmode="decimal" min="1" max="100" step="any" placeholder="e.g. 94" aria-label="Percent you want" style="margin:0;flex:1"><span id="hint" style="min-width:34px;font-weight:700"></span><button class="amber" id="cg" style="width:auto;margin:0;padding:0 22px">Go</button></div><p class="err"></p><h3>Or pick a letter</h3><div class="grid"></div>');
+ const cp=$('#cp'),use=()=>{const v=+cp.value;if(cp.value===''||!(v>0&&v<=100))return err('Enter a percent from 1 to 100');T.target=v;go(pickItems)};
+ $('#cg').onclick=use;cp.oninput=()=>{const v=+cp.value;$('.err').textContent='';$('#hint').textContent=cp.value!==''&&v>0&&v<=100?grade(v).letter:''};
+ SCALE.filter(x=>x[0]).forEach(([min,letter])=>{const b=btn(`${letter}  ${min}%`,()=>{T.target=min;go(pickItems)},'q');b.style.minHeight='56px';$('.grid').append(b)})}
 function pickItems(){const{d}=ctx(),cand=cands(d);T.keys=T.keys.filter(k=>cand.some(i=>i.key===k));
- h('What do you need?',`<p>Tap what you want to find out for ${GN[T.scope]}. “Whole” covers that entire part together.</p>`);
+ h('What do you want to find out?',stp(4,'Tap what you need a score for. “Whole” means that entire part together.'));
  if(!cand.length){m.insertAdjacentHTML('beforeend','<div class="card">Report card grades already cover this, so there is nothing left to solve.</div>');btn('Ignore report card grades',()=>{T.ignore=true;draw()},'amber');return}
  const tiles=[],sync=()=>tiles.forEach(t=>t.b.classList.toggle('on',t.ks.every(k=>T.keys.includes(k))));
  const tile=(box,label,ks,wide)=>{const b=btn(label,()=>{const on=!ks.every(k=>T.keys.includes(k));T.keys=on?[...new Set([...T.keys,...ks])]:T.keys.filter(k=>!ks.includes(k));sync()},'q');b.style.minHeight='56px';if(wide)b.style.gridColumn='1/-1';box.append(b);tiles.push({b,ks})};
@@ -300,7 +358,7 @@ function pickItems(){const{d}=ctx(),cand=cands(d);T.keys=T.keys.filter(k=>cand.s
 function knownRows(){const{d}=ctx(),per=SCOPES[T.scope],hit=new Set(d.list.filter(i=>T.keys.includes(i.key)).map(i=>i.period)),rows=[];
  Object.entries(SEMP).forEach(([k,ps])=>{if(ps.every(p=>per.includes(p)&&!hit.has(p)))rows.push({k,l:(k==='sem1'?'S1':'S2')+' total',v:part(d,...ps,k)})});
  per.forEach(p=>{if(!hit.has(p)&&d.list.some(i=>i.period===p&&i.part!=='bh'))rows.push({k:p,l:p[0]==='s'?p.toUpperCase()+' exam':p.toUpperCase(),v:part(d,p)})});return rows}
-function known(){h('What do you already have?','<p>Optional. Type a grade you have or expect. An S total replaces its quarters and exam. Blank rows use what you entered, and anything missing counts as full marks.</p>');
+function known(){h('Anything you already know?','<p>Optional. Type a grade you have or expect. Leave a row blank to use what you entered.</p>');
  knownRows().forEach(r=>m.insertAdjacentHTML('beforeend',`<label class="row card"><span style="flex:1">${r.l}<small style="display:block;color:var(--mute)">${r.v==null?'Nothing entered':'Now '+f1(r.v)}</small></span><input type="number" inputmode="decimal" placeholder="%" data-k="${r.k}" style="width:104px;margin:0"></label>`));
  m.insertAdjacentHTML('beforeend','<p class="err"></p>');
  btn('Continue',()=>{const q=[...m.querySelectorAll('input[data-k]')].filter(x=>x.value!=='');if(q.some(x=>+x.value<0||+x.value>100))return err('Use 0 to 100');
@@ -326,9 +384,11 @@ function answer(){const{d}=ctx(),list=d.list.filter(inScope),vals={...d.vals},pe
   [['S1',['q1','q2','s1']],['S2',['q3','q4','s2']]].forEach(([n,ps])=>{if(ps.every(p=>per.includes(p))&&full(ps)){ps.forEach(p=>done.add(p));cards.push([n+' overall',pct(ps)+'%','Needed across the whole semester'])}});
   per.filter(p=>p[0]==='q'&&!done.has(p)&&full([p])).forEach(p=>{done.add(p);cards.push([p.toUpperCase()+' overall',pct([p])+'%','Needed across the whole quarter'])});
   list.filter(i=>T.keys.includes(i.key)&&!done.has(i.period)).forEach(i=>{const l=r.lines.find(x=>x.label===i.label);if(l)cards.push([i.label,l.score+' / '+l.max,'at least '+Math.round(l.score/l.max*100)+'%'])});
-  body=cards.map(([x,y,z])=>`<div class="card">${x}<div class="big">${y}</div>${z||''}</div>`).join('')}
+  body='<p>To get '+goal+' in '+GN[T.scope]+', you need:</p>'+cards.map(([x,y,z])=>`<div class="card">${x}<div class="big">${y}</div>${z||''}</div>`).join('')}
  h(`${goal} in ${GN[T.scope]}`,body);
+ {const c=course_();if(!c.demo){const q={c:c.id,s:T.scope,t:T.target,k:T.keys,kn:T.known,kv:T.kv,mx:T.max,l:`${goal} in ${GN[T.scope]} · ${c.name}`};db.recentQ=[q,...(db.recentQ||[]).filter(z=>z.l!==q.l||JSON.stringify(z.k)!==JSON.stringify(q.k))].slice(0,4);save()}}
  m.insertAdjacentHTML('beforeend','<details class="card"><summary>How this works</summary>S1 is 40% Q1, 40% Q2 and 20% S1 exam, and each semester is half the year. Anything not entered or picked counts as full marks.</details>');
+ btn('Copy answer',()=>{const t=`${goal} in ${GN[T.scope]}: `+[...m.querySelectorAll('.card')].filter(c=>c.querySelector('.big')).map(c=>c.firstChild.textContent.trim()+' '+c.querySelector('.big').textContent).join(', ');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied')).catch(()=>toast('Could not copy'))},'q');
  btn('Try another grade',()=>go(pickTarget),'q');btn('Ask something else',()=>go(pickGoal),'q')}
 
 function saved(){h('Saved','');
@@ -337,7 +397,7 @@ function saved(){h('Saved','');
  [...new Set(all.map(a=>a.sem))].sort().forEach(s=>{m.insertAdjacentHTML('beforeend',`<h3>${esc(s)}</h3>`);
   all.filter(a=>a.sem===s).forEach(a=>{const row=document.createElement('div');row.className='row';
    btn(a.t,a.o,'q');const open=m.lastChild;
-   const d=btn('Delete',()=>{ask('Delete '+a.t+'?',()=>{a.del();save();draw()})},'q');d.style.width='90px';
+   const d=btn('Delete',()=>{ask('Delete '+a.t+'?',()=>{undoable(a.t+' deleted',()=>a.del());draw()})},'q');d.style.width='90px';
    row.append(open,d);m.append(row)})})}
 
 function chart(name,pts,max){const n=pts.length,xy=pts.map((p,i)=>[n>1?10+i*280/(n-1):150,90-p[1]/max*80]);
@@ -417,7 +477,7 @@ function reminders(){h('Reminders',`<input id="t" placeholder="Title, e.g. Quiz 
    m.insertAdjacentHTML('beforeend',`<div class="card"><b>${esc(r.title)}</b><br>${new Date(r.when).toLocaleString()}<br>${need(r)}<div class="row"></div></div>`);
    const row=m.lastChild.querySelector('.row'),add=(t,f)=>row.append(btn(t,f,'q'));
    if(n==='Upcoming')add('Notify',()=>calendar(r));
-   add('Edit',()=>{er=r;draw()});add('Delete',()=>ask('Delete '+r.title+'?',()=>{db.rem=db.rem.filter(x=>x!==r);save();draw()}))})})}
+   add('Edit',()=>{er=r;draw()});add('Delete',()=>ask('Delete '+r.title+'?',()=>{undoable('Reminder deleted',()=>{db.rem=db.rem.filter(x=>x!==r)});draw()}))})})}
 
 // attendance is 5 of the 10 behaviour points; behaviour itself is assumed full
 function attend(cid,q){let p=0,t=0;Object.values(db.att).forEach(d=>{if(d.q===q)d.marks.forEach(x=>{if(x.c===cid){t++;p+=x.p}})});return t?{p,t}:null}
@@ -436,9 +496,24 @@ function attendance(){h('Attendance','');btn('Timetable',()=>go(timetable),'q');
  const rows_=db.courses.map(c=>{const l=['q1','q2','q3','q4'].map(q=>[q,attend(c.id,q)]).filter(x=>x[1]);return l.length?`<tr><td>${esc(c.name)}<td>${l.map(([q,a])=>`${q.toUpperCase()}: ${+(5*a.p/a.t).toFixed(1)}/5 (${a.p} of ${a.t})`).join('<br>')}`:''}).join('');
  if(rows_)m.insertAdjacentHTML('beforeend',`<div class="card"><table>${rows_}</table></div>`)}
 
-function search(){h('Search','<input type="search" placeholder="Courses, notes, reminders"><div></div>');const box=m.lastElementChild;
- const all=[...db.courses.map(c=>({k:'book',t:c.name,x:c.sem,o:()=>{cid=c.id;go(edit)}})),...db.notes.map(n=>({k:'note',t:n.title||'Untitled',x:n.body,o:()=>{nid=n.id;go(noteEdit)}})),...db.rem.map(r=>({k:'bell',t:r.title,x:new Date(r.when).toLocaleDateString(),o:()=>go(reminders)}))];
- $('input').oninput=e=>{const q=e.target.value.trim().toLowerCase();box.innerHTML='';if(q)all.filter(a=>(a.t+' '+a.x).toLowerCase().includes(q)).forEach(a=>{const b=btn('',a.o,'q row');b.innerHTML=icon(a.k)+`<span>${esc(a.t)}</span>`;box.append(b)});if(q&&!box.children.length)box.textContent='Nothing found'};$('input').focus()}
+function search(){h('Search','<input type="search" placeholder="Courses, notes, reminders, pages" autocomplete="off"><div></div>');const box=m.lastElementChild,inp=$('input'),RK='student-recent',recent=()=>{try{return JSON.parse(localStorage.getItem(RK))||[]}catch(e){return[]}};
+ const pg=(t,x,f,k)=>({g:'Pages',k,t,x,o:()=>go(f)});
+ const all=[pg('Target planner','What do I need to get?',planner,'target'),pg('Semesters & year','S1, S2 and the year',yearView,'chart'),pg('My GPA','GPA from your courses',myGpa,'cap'),pg('Cumulative GPA','All years together',cumGpa,'cap'),pg('GPA options','What is shown and counted',gpaOptions,'save'),pg('Courses','',courses,'book'),pg('Notes','',notes,'note'),pg('Reminders','',reminders,'bell'),pg('Progress','',progress,'chart'),pg('Archive','Past years',archive,'save'),pg('Backup','Save or restore your data',backup,'save'),pg('Settings','Theme and text size',settings,'calc'),pg('Guide','Tours and tips',guide,'book'),
+  {g:'Pages',k:'cap',t:'Attendance',x:'Mark today’s classes',o:()=>{A=null;go(attendance)}},
+  ...db.courses.map(c=>({g:'Courses',k:'book',t:c.name,x:c.sem,o:()=>{cid=c.id;go(edit)}})),
+  ...db.notes.map(n=>({g:'Notes',k:'note',t:n.title||'Untitled',x:n.body||'',o:()=>{nid=n.id;go(noteEdit)}})),
+  ...db.rem.map(r=>({g:'Reminders',k:'bell',t:r.title,x:new Date(r.when).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}),o:()=>go(reminders)})),
+  ...db.archive.flatMap(y=>y.courses.map(c=>({g:'Archive',k:'save',t:c.name,x:y.name,o:()=>go(archive)})))];
+ const hl=(t,ws)=>{let r=esc(t);ws.forEach(w=>{if(w.length>1)r=r.replace(new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?![^<]*>)(?!amp;|lt;|gt;|quot;)','gi'),'<mark>$1</mark>')});return r},
+  snip=(s,ws)=>{s=s.replace(/\s+/g,' ');const i=Math.min(...ws.map(w=>{const k=s.toLowerCase().indexOf(w);return k<0?1e9:k}));if(i>=1e9)return s.slice(0,70);const a=Math.max(0,i-25);return(a?'…':'')+s.slice(a,i+70)+(i+70<s.length?'…':'')};
+ const run=()=>{const q=inp.value.trim().toLowerCase(),ws=q.split(/\s+/).filter(Boolean);box.innerHTML='';
+  if(!q){const r=recent();if(r.length){box.insertAdjacentHTML('beforeend','<h3>Recent</h3>');r.forEach(x=>{const b=btn(x,()=>{inp.value=x;run()},'q');box.append(b)})}else box.insertAdjacentHTML('beforeend','<p>Type to search your courses, notes, reminders and every page in the app. Several words must all match.</p>');return}
+  const hit=all.map(a=>{const t=a.t.toLowerCase(),f=(t+' '+a.x).toLowerCase();return ws.every(w=>f.includes(w))?{a,sc:t.startsWith(q)?3:t.includes(q)?2:ws.every(w=>t.includes(w))?1.5:1}:null}).filter(Boolean).sort((x,y)=>y.sc-x.sc).slice(0,40);
+  if(!hit.length)return box.insertAdjacentHTML('beforeend',`<p>Nothing found for “${esc(q)}”. Try fewer or shorter words.</p>`);
+  ['Pages','Courses','Notes','Reminders','Archive'].forEach(g=>{const l=hit.filter(x=>x.a.g===g);if(!l.length)return;box.insertAdjacentHTML('beforeend',`<h3>${g} · ${l.length}</h3>`);
+   l.forEach(({a})=>{const b=btn('',()=>{localStorage.setItem(RK,JSON.stringify([q,...recent().filter(x=>x!==q)].slice(0,5)));a.o()},'q row'),body=a.g==='Notes'?snip(a.x,ws):a.x;
+    b.innerHTML=icon(a.k)+`<span>${hl(a.t,ws)}${body?`<small style="display:block;color:var(--mute)">${hl(body,ws)}</small>`:''}</span>`;box.append(b)})})};
+ inp.oninput=run;run();inp.focus()}
 
 // a final year grade typed from the report card replaces the calculated one everywhere
 const yr=c=>{if(c.final!=null&&db.opt.final!==false)return c.final;const d=data(c);return course(d.vals,d.list).current};
